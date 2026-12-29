@@ -39,7 +39,7 @@
 					ZBX_STR(ZABBIX_VERSION_PATCH) ZABBIX_VERSION_RC "\0"
 #define VER_COMPANYNAME_STR	"NETWATCH.AI\0"
 #define VER_LEGALCOPYRIGHT_STR	"Copyright (C) 2001-2026 Zabbix SIA\0"
-#define VER_PRODUCTNAME_STR	"Zabbix\0"
+#define VER_PRODUCTNAME_STR	"Netwatch Agent\0"
 
 // Next default values for new objects
 //

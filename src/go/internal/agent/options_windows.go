@@ -45,7 +45,7 @@ type AgentOptions struct {
 	ControlSocket              string   `conf:"optional"`
 	Alias                      []string `conf:"optional"`
 	EnableProfiler             int      `conf:"optional,nonempty,range=0:1,default=0"`
-	ProfilerDir                string   `conf:"optional,nonempty,default=c:\\zabbix_pprof"`
+	ProfilerDir                string   `conf:"optional,nonempty,default=c:\\netwatch_pprof"`
 	ProfilerMaxFilesPerProfile int      `conf:"optional,nonempty,range=1:100,default=10"`
 	ProfilerInterval           int      `conf:"optional,nonempty,range=1:86400,default=3600"`
 	PerfCounter                []string `conf:"optional"`

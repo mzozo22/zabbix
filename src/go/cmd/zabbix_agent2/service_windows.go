@@ -417,7 +417,7 @@ func svcStartTypeFlagParse() (uint32, bool, error) {
 func svcInstall(conf string) error {
 	exepath, err := getAgentPath()
 	if err != nil {
-		return fmt.Errorf("failed to get Zabbix Agent 2 executable path: %s", err.Error())
+		return fmt.Errorf("failed to get Netwatch Agent executable path: %s", err.Error())
 	}
 
 	m, err := mgr.Connect()
@@ -619,7 +619,7 @@ func sendServiceStop() {
 
 func runService() {
 	if err := svc.Run(serviceName, &winService{}); err != nil {
-		panic(errs.Wrap(err, "use foreground option to run Zabbix agent as console application"))
+		panic(errs.Wrap(err, "use foreground option to run Netwatch agent as console application"))
 	}
 }
 
