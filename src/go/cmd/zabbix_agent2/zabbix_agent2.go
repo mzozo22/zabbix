@@ -99,7 +99,8 @@ Options:
 
 Example: netwatch-agent2 -c %[2]s
 
-Support, documentation and bug reports: <support@netwatch.ai>
+Support and bug reports: <support@netwatch.ai>
+Documentation: <https://docs.netwatch.ai>
 `
 
 // variables set at build
