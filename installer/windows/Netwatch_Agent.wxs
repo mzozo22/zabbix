@@ -19,11 +19,17 @@
     <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Netwatch Agent is already installed." />
 
-    <!-- The older Netwatch Agent (7.x) was a separate product with its own UpgradeCode.
-         Finding it sets OLDAGENT, and RemoveExistingProducts then removes it as part of this install. -->
-    <Property Id="OLDAGENT" Secure="yes" />
+    <!-- Older Netwatch Agents were separate products, each with its own UpgradeCode. Finding one
+         sets its property, and RemoveExistingProducts then removes it as part of this install.
+         To support another old version, add its UpgradeCode here and its property to the
+         OLDAGENT conditions below. -->
+    <Property Id="OLDAGENT742" Secure="yes" />
     <Upgrade Id="A8397F8F-CBD3-4017-B293-96895EC74629">
-      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="OLDAGENT" />
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="OLDAGENT742" />
+    </Upgrade>
+    <Property Id="OLDAGENT7414" Secure="yes" />
+    <Upgrade Id="C46C3A03-4B29-43AD-97D4-EBD4A1E00FDD">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="OLDAGENT7414" />
     </Upgrade>
 
     <Icon Id="netwatch.ico" SourceFile="$(var.InstallerDir)\netwatch.ico" />
@@ -61,15 +67,17 @@
       <RegistrySearch Id="FindOtherService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\Netwatch Agent"
                       Name="ImagePath" Type="raw" Win64="yes" />
     </Property>
-    <Condition Message="A Netwatch Agent that was installed another way is on this computer. Remove it first, then run this installer again.">Installed OR WIX_UPGRADE_DETECTED OR OLDAGENT OR NOT OTHERSERVICE</Condition>
+    <Condition Message="A Netwatch Agent that was installed another way is on this computer. Remove it first, then run this installer again.">Installed OR WIX_UPGRADE_DETECTED OR OLDAGENT742 OR OLDAGENT7414 OR NOT OTHERSERVICE</Condition>
 
     <!-- ===== Where the files go ===== -->
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLFOLDER" Name="Netwatch Agent">
           <Directory Id="LicenseDir" Name="LICENSES" />
-          <Directory Id="AgentDDir" Name="netwatch_agent2.d">
-            <Directory Id="PluginsDDir" Name="plugins.d" />
+          <Directory Id="DefaultsDir" Name="defaults">
+            <Directory Id="AgentDDir" Name="netwatch_agent2.d">
+              <Directory Id="PluginsDDir" Name="plugins.d" />
+            </Directory>
           </Directory>
         </Directory>
       </Directory>
@@ -78,6 +86,7 @@
     <Feature Id="Main" Title="Netwatch Agent" Level="1">
       <ComponentGroupRef Id="Program" />
       <ComponentGroupRef Id="LicenceText" />
+      <ComponentGroupRef Id="Defaults" />
       <ComponentGroupRef Id="Settings" />
       <ComponentGroupRef Id="PluginSettings" />
     </Feature>
@@ -122,11 +131,15 @@
       </Component>
     </ComponentGroup>
 
-    <!-- NeverOverwrite + Permanent: an existing settings file is never replaced or deleted. -->
-    <ComponentGroup Id="Settings" Directory="INSTALLFOLDER">
-      <Component Id="MainConf" Guid="*" NeverOverwrite="yes" Permanent="yes">
+    <!-- Untouched copies of the settings files go in "defaults". set-config.ps1 makes the live copies
+         from them where missing, so an upgrade or removal never replaces or deletes live settings. -->
+    <ComponentGroup Id="Defaults" Directory="DefaultsDir">
+      <Component Id="MainConf" Guid="*">
         <File Id="MainConfFile" Name="netwatch_agent2.conf" Source="$(var.AgentDir)\conf\netwatch_agent2.conf" KeyPath="yes" />
       </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Settings" Directory="INSTALLFOLDER">
       <Component Id="Choices" Guid="5E2F6C1D-93E4-4B7C-8B1A-1D0C9E6F7A22" Win64="yes">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Netwatch\Agent">
           <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
@@ -139,7 +152,7 @@
 
     <ComponentGroup Id="PluginSettings" Directory="PluginsDDir">
       <?foreach P in ceph;docker;ember;memcached;modbus;mongodb;mqtt;mssql;mysql;nvidia;oracle;postgresql;redis;smart?>
-      <Component Id="Plugin_$(var.P)" Guid="*" NeverOverwrite="yes" Permanent="yes">
+      <Component Id="Plugin_$(var.P)" Guid="*">
         <File Id="PluginFile_$(var.P)" Name="$(var.P).conf"
               Source="$(var.AgentDir)\conf\netwatch_agent2.d\plugins.d\$(var.P).conf" KeyPath="yes" />
       </Component>
@@ -151,16 +164,16 @@
                 4. write the settings              5. start the service
          If any step fails, Windows Installer undoes all of them, which puts the old agent back. -->
 
-    <!-- 1. Copy the old settings file (its path is read from the old service) and its
+    <!-- 1. Copy the old settings file (found through the old service, or else in the install folder) and its
             netwatch_agent*.d folder into "previous-version". No copy, no removal. -->
-    <Property Id="SaveScript" Value="$s=(Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Netwatch Agent').ImagePath; $null=$s -match '^.*\s\x22?(\w:\\.+\.conf)'; $c=$Matches.1; $null=New-Item -ItemType Directory -Force $b; Copy-Item -LiteralPath $c (Join-Path $b 'old.conf') -Force; Set-Content -LiteralPath (Join-Path $b 'old-path.txt') $c -Encoding UTF8; Get-ChildItem -LiteralPath (Split-Path $c) -Directory -Filter 'netwatch_agent*.d' | Copy-Item -Destination $b -Recurse -Force" />
+    <Property Id="SaveScript" Value="$s=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\*' -ErrorAction SilentlyContinue | Where-Object ImagePath -match 'netwatch.agent' | Select-Object -First 1).ImagePath; $null=$s -match '^.*\s\x22?(\w:\\.+\.conf)'; $c=@($Matches.1)+@((Get-ChildItem -LiteralPath $d -Filter 'netwatch_agent*.conf' -ErrorAction SilentlyContinue).FullName) | Where-Object Length -gt 0 | Select-Object -First 1; $null=New-Item -ItemType Directory -Force $b; Copy-Item -LiteralPath $c (Join-Path $b 'old.conf') -Force; Set-Content -LiteralPath (Join-Path $b 'old-path.txt') $c -Encoding UTF8; Get-ChildItem -LiteralPath (Split-Path $c) -Directory -Filter 'netwatch_agent*.d' | Copy-Item -Destination $b -Recurse -Force" />
     <SetProperty Id="SaveOldSettings" Before="SaveOldSettings" Sequence="execute"
-        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;$ErrorActionPreference='Stop'; $b='[INSTALLFOLDER]previous-version'; [SaveScript]&quot;" />
+        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;$ErrorActionPreference='Stop'; $d='[INSTALLFOLDER]'; $b=$d+'previous-version'; [SaveScript]&quot;" />
     <CustomAction Id="SaveOldSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
                   Execute="deferred" Impersonate="no" Return="check" />
 
     <!-- 4. set-config.ps1 puts the settings into netwatch_agent2.conf and tests the result.
-            An upgrade from 8.x leaves the settings alone unless new ones are given. -->
+            On an upgrade from 8.x it keeps the settings that are there, unless new ones are given. -->
     <CustomAction Id="WriteSettingsNew" Property="WriteSettings" Execute="immediate"
         Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]set-config.ps1&quot;" />
     <CustomAction Id="WriteSettingsImport" Property="WriteSettings" Execute="immediate"
@@ -169,12 +182,12 @@
                   Execute="deferred" Impersonate="no" Return="check" />
 
     <InstallExecuteSequence>
-      <Custom Action="SaveOldSettings" After="InstallInitialize">OLDAGENT AND NOT Installed</Custom>
+      <Custom Action="SaveOldSettings" After="InstallInitialize">(OLDAGENT742 OR OLDAGENT7414) AND NOT Installed</Custom>
       <!-- InstallExecute makes step 1 really run before RemoveExistingProducts does step 2. -->
       <InstallExecute After="SaveOldSettings">NOT Installed</InstallExecute>
       <Custom Action="WriteSettingsNew" After="WriteRegistryValues">NOT Installed</Custom>
-      <Custom Action="WriteSettingsImport" After="WriteSettingsNew">OLDAGENT AND NOT Installed</Custom>
-      <Custom Action="WriteSettings" After="WriteSettingsImport">NOT Installed AND (OLDAGENT OR NOT WIX_UPGRADE_DETECTED OR SERVER OR SERVERACTIVE OR HOSTNAME)</Custom>
+      <Custom Action="WriteSettingsImport" After="WriteSettingsNew">(OLDAGENT742 OR OLDAGENT7414) AND NOT Installed</Custom>
+      <Custom Action="WriteSettings" After="WriteSettingsImport">NOT Installed</Custom>
     </InstallExecuteSequence>
 
     <!-- ===== Screens ===== -->
@@ -224,8 +237,8 @@
       </Dialog>
 
       <!-- Order 5 and up: these come after the stock buttons' own steps, and the last one wins. -->
-      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="NwSettingsDlg" Order="5">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1") AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT</Publish>
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="NwSettingsDlg" Order="5">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="NwSettingsDlg" Order="5">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1") AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="NwSettingsDlg" Order="5">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</Publish>
     </UI>
   </Fragment>
 </Wix>

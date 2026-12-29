@@ -20,6 +20,19 @@ try {
     $name   = ("$($Choices.Hostname)"     -replace '[\x00-\x1f]', '').Trim()
 
     $conf = Join-Path $Dir 'netwatch_agent2.conf'
+    $defaults = Join-Path $Dir 'defaults'
+    if ($Import -and (Test-Path -LiteralPath $conf)) {
+        # Start from the new version's own file, and keep a copy of the one that was here.
+        Copy-Item -LiteralPath $conf (Join-Path $Dir 'previous-version\netwatch_agent2.conf.replaced') -Force
+        Remove-Item -LiteralPath $conf
+    }
+    # Make a live copy of every settings file that is not there yet.
+    foreach ($f in Get-ChildItem -LiteralPath $defaults -Recurse -File) {
+        $to = Join-Path $Dir $f.FullName.Substring($defaults.Length + 1)
+        if (Test-Path -LiteralPath $to) { continue }
+        $null = New-Item -ItemType Directory -Force (Split-Path $to)
+        Copy-Item -LiteralPath $f.FullName $to
+    }
     $lines = [Collections.Generic.List[string]][IO.File]::ReadAllLines($conf)
 
     # Change "Name=..." if it is there, or add it below its "# Name=" example.
