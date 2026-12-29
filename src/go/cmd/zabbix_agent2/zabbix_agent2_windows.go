@@ -38,7 +38,7 @@ const osDependentUsageMessageFormat = //
 
 func init() {
 	if path, err := os.Executable(); err == nil {
-		// The configuration file name differs from the executable name (netwatch-agent2.exe),
+		// The configuration file name differs from the executable name (Netwatch_agent.exe),
 		// so it cannot be derived from it.
 		confDefault = filepath.Join(filepath.Dir(path), "netwatch_agent2.conf")
 	}

@@ -73,11 +73,11 @@ ifeq ("$(ARCH)", "x86")
 	CFLAGS := $(CFLAGS) -m32
 	CGO_CFLAGS := $(CGO_CFLAGS) -m32
 	GOARCH := 386
-	TARGETBIN=$(TOPDIR)\bin\win32\netwatch-agent2.exe
+	TARGETBIN=$(TOPDIR)\bin\win32\Netwatch_agent.exe
 	RFLAGS := $(RFLAGS) --target=pe-i386
 
 else
-	TARGETBIN=$(TOPDIR)\bin\win64\netwatch-agent2.exe
+	TARGETBIN=$(TOPDIR)\bin\win64\Netwatch_agent.exe
 	GOARCH := amd64
 	RFLAGS := $(RFLAGS) --target=pe-x86-64
 endif
@@ -106,7 +106,7 @@ PKG=golang.zabbix.com/agent2/pkg/version
 GOLDFLAGS = -X $(PKG).compileOs=windows
 GOLDFLAGS += -X $(PKG).compileArch=$(GOARCH)
 GOLDFLAGS += -X main.confDefault=netwatch_agent2.conf
-GOLDFLAGS += -X main.applicationName=netwatch-agent2
+GOLDFLAGS += -X main.applicationName=Netwatch_agent
 
 all: $(TARGETBIN)
 
