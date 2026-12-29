@@ -99,7 +99,7 @@ Options:
 
 Example: netwatch-agent2 -c %[2]s
 
-Report bugs to: <https://www.support.netwatch.ai>
+Report bugs to: <support@netwatch.ai>
 Netwatch home page: <https://www.support.netwatch.ai>
 Documentation: <https://www.support.netwatch.ai>
 `
