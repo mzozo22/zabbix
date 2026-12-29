@@ -1,6 +1,9 @@
 # Run by the Netwatch Agent installer, as administrator.
 # Copies the settings chosen during installation into netwatch_agent2.conf.
+# With -Import it first carries over the settings of an older agent, which the
+# installer saved in the "previous-version" folder.
 param(
+    [switch]$Import,
     [string]$Dir = $PSScriptRoot,
     [string]$Key = 'HKLM:\SOFTWARE\Netwatch\Agent',
     [hashtable]$Choices            # used for testing instead of the registry
@@ -27,6 +30,58 @@ try {
         if ($i -ge 0) { $lines.Insert($i + 1, "$Name=$Value") } else { $lines.Add("$Name=$Value") }
     }
 
+    if ($Import) {
+        $prev = Join-Path $Dir 'previous-version'
+        $oldPath = [IO.File]::ReadAllLines((Join-Path $prev 'old-path.txt'))[0].Trim()
+        $oldDir = $oldPath.Substring(0, $oldPath.LastIndexOf('\'))
+        $newD = Join-Path $Dir 'netwatch_agent2.d'
+
+        # Old extra settings files. Files with nothing switched on are skipped, so the new
+        # agent keeps its own up-to-date examples.
+        $oldD = @(Get-ChildItem -LiteralPath $prev -Directory -Filter 'netwatch_agent*.d')
+        foreach ($d in $oldD) {
+            foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Recurse -File) {
+                if (-not (Select-String -LiteralPath $f.FullName -Pattern '^\s*[^#\s]' -Quiet)) { continue }
+                $to = Join-Path $newD $f.FullName.Substring($d.FullName.Length + 1)
+                $null = New-Item -ItemType Directory -Force (Split-Path $to)
+                Copy-Item -LiteralPath $f.FullName $to -Force
+                Write-Output "Carried over $($f.Name)"
+            }
+        }
+
+        # Collect every setting that is switched on in the old file, in its original order.
+        $carry = [Collections.Generic.List[string]]::new()
+        foreach ($l in [IO.File]::ReadAllLines((Join-Path $prev 'old.conf'))) {
+            if ($l -notmatch '^\s*([^#=\s][^=]*?)\s*=\s*(.*?)\s*$') { continue }
+            $k = $Matches[1]; $v = $Matches[2]
+            if ($k -eq 'LogFile' -and $v -match '\\netwatch_agentd?\.log$') { continue }   # new log, new name
+            if ($k -eq 'Include') {
+                if ($v -match '^\.[\\/]') { $v = "$oldDir\" + $v.Substring(2) }
+                foreach ($d in $oldD) {
+                    $was = "$oldDir\$($d.Name)\"
+                    if ("$v\".StartsWith($was, 'OrdinalIgnoreCase')) {
+                        $v = '.\netwatch_agent2.d\' + "$v\".Substring($was.Length).TrimEnd('\')
+                    }
+                }
+                # The new settings file already has this one.
+                if ($v -eq '.\netwatch_agent2.d\plugins.d\*.conf') { continue }
+            }
+            $carry.Add("$k=$v")
+        }
+
+        # Switch off the new file's own value for anything carried over, then add the old values.
+        $keys = @('Server', 'ServerActive', 'Hostname') + @($carry | ForEach-Object { $_.Split('=')[0] })
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*([^#=\s][^=]*?)\s*=' -and $Matches[1] -ne 'Include' -and $keys -contains $Matches[1]) {
+                $lines[$i] = '# ' + $lines[$i]
+            }
+        }
+        $lines.Add('')
+        $lines.Add('### Settings carried over from the previous Netwatch agent')
+        foreach ($l in $carry) { if ($l -notlike 'Include=*' -or -not $lines.Contains($l)) { $lines.Add($l) } }
+        Write-Output "Carried over $($carry.Count) settings from $oldPath"
+    }
+
     # No separate address for active checks: use the server address, but only on a new
     # settings file, and leave out ranges such as 10.0.0.0/8, which are not valid there.
     if (-not $active -and $server -and $lines.Contains('ServerActive=127.0.0.1')) {
@@ -49,6 +104,16 @@ try {
 
     [IO.File]::WriteAllLines($conf, $lines, (New-Object Text.UTF8Encoding $false))
     Write-Output "Settings written to $conf"
+
+    # Let the agent itself check the file. A mistake stops the installation here, with the reason in its log.
+    $exe = Join-Path $Dir 'Netwatch_agent.exe'
+    if (Test-Path -LiteralPath $exe) {
+        $ErrorActionPreference = 'Continue'
+        $check = & $exe -c $conf -T 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+        $check | Write-Output
+        if ($code) { Write-Output 'The new agent does not accept these settings.'; exit 1 }
+    }
     exit 0
 } catch {
     Write-Output "Could not write the settings: $_"

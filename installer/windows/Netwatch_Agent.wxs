@@ -16,8 +16,15 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <!-- A new version replaces the old one. AllowSameVersionUpgrades lets a rebuilt 8.0.1 replace 8.0.1. -->
-    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Netwatch Agent is already installed." />
+
+    <!-- The older Netwatch Agent (7.x) was a separate product with its own UpgradeCode.
+         Finding it sets OLDAGENT, and RemoveExistingProducts then removes it as part of this install. -->
+    <Property Id="OLDAGENT" Secure="yes" />
+    <Upgrade Id="A8397F8F-CBD3-4017-B293-96895EC74629">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="OLDAGENT" />
+    </Upgrade>
 
     <Icon Id="netwatch.ico" SourceFile="$(var.InstallerDir)\netwatch.ico" />
     <Property Id="ARPPRODUCTICON" Value="netwatch.ico" />
@@ -54,7 +61,7 @@
       <RegistrySearch Id="FindOtherService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\Netwatch Agent"
                       Name="ImagePath" Type="raw" Win64="yes" />
     </Property>
-    <Condition Message="An older Netwatch Agent, installed another way, is on this computer. Remove it first, then run this installer again.">Installed OR WIX_UPGRADE_DETECTED OR NOT OTHERSERVICE</Condition>
+    <Condition Message="A Netwatch Agent that was installed another way is on this computer. Remove it first, then run this installer again.">Installed OR WIX_UPGRADE_DETECTED OR OLDAGENT OR NOT OTHERSERVICE</Condition>
 
     <!-- ===== Where the files go ===== -->
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -139,15 +146,35 @@
       <?endforeach?>
     </ComponentGroup>
 
-    <!-- ===== Put the chosen settings into netwatch_agent2.conf =====
-         Runs set-config.ps1 after the files and registry values are in place and before the
-         service starts. An upgrade leaves the settings alone unless new ones are given. -->
-    <SetProperty Id="WriteSettings" Before="WriteSettings" Sequence="execute"
+    <!-- ===== Replacing an older agent, and writing the settings =====
+         Order: 1. save the old agent's settings   2. remove the old agent   3. install the new files
+                4. write the settings              5. start the service
+         If any step fails, Windows Installer undoes all of them, which puts the old agent back. -->
+
+    <!-- 1. Copy the old settings file (its path is read from the old service) and its
+            netwatch_agent*.d folder into "previous-version". No copy, no removal. -->
+    <Property Id="SaveScript" Value="$s=(Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Netwatch Agent').ImagePath; $null=$s -match '^.*\s\x22?(\w:\\.+\.conf)'; $c=$Matches.1; $null=New-Item -ItemType Directory -Force $b; Copy-Item -LiteralPath $c (Join-Path $b 'old.conf') -Force; Set-Content -LiteralPath (Join-Path $b 'old-path.txt') $c -Encoding UTF8; Get-ChildItem -LiteralPath (Split-Path $c) -Directory -Filter 'netwatch_agent*.d' | Copy-Item -Destination $b -Recurse -Force" />
+    <SetProperty Id="SaveOldSettings" Before="SaveOldSettings" Sequence="execute"
+        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;$ErrorActionPreference='Stop'; $b='[INSTALLFOLDER]previous-version'; [SaveScript]&quot;" />
+    <CustomAction Id="SaveOldSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <!-- 4. set-config.ps1 puts the settings into netwatch_agent2.conf and tests the result.
+            An upgrade from 8.x leaves the settings alone unless new ones are given. -->
+    <CustomAction Id="WriteSettingsNew" Property="WriteSettings" Execute="immediate"
         Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]set-config.ps1&quot;" />
+    <CustomAction Id="WriteSettingsImport" Property="WriteSettings" Execute="immediate"
+        Value="[WriteSettings] -Import" />
     <CustomAction Id="WriteSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
                   Execute="deferred" Impersonate="no" Return="check" />
+
     <InstallExecuteSequence>
-      <Custom Action="WriteSettings" After="WriteRegistryValues">NOT Installed AND (NOT WIX_UPGRADE_DETECTED OR SERVER OR SERVERACTIVE OR HOSTNAME)</Custom>
+      <Custom Action="SaveOldSettings" After="InstallInitialize">OLDAGENT AND NOT Installed</Custom>
+      <!-- InstallExecute makes step 1 really run before RemoveExistingProducts does step 2. -->
+      <InstallExecute After="SaveOldSettings">NOT Installed</InstallExecute>
+      <Custom Action="WriteSettingsNew" After="WriteRegistryValues">NOT Installed</Custom>
+      <Custom Action="WriteSettingsImport" After="WriteSettingsNew">OLDAGENT AND NOT Installed</Custom>
+      <Custom Action="WriteSettings" After="WriteSettingsImport">NOT Installed AND (OLDAGENT OR NOT WIX_UPGRADE_DETECTED OR SERVER OR SERVERACTIVE OR HOSTNAME)</Custom>
     </InstallExecuteSequence>
 
     <!-- ===== Screens ===== -->
@@ -158,7 +185,8 @@
     <UIRef Id="NetwatchUI" />
   </Product>
 
-  <!-- Welcome, licence, folder, Netwatch settings, ready. Upgrades skip the settings screen. -->
+  <!-- Welcome, licence, folder, Netwatch settings, ready. Upgrades skip the settings screen,
+       because they keep the settings the computer already has. -->
   <Fragment>
     <UI Id="NetwatchUI">
       <UIRef Id="WixUI_InstallDir" />
@@ -196,8 +224,8 @@
       </Dialog>
 
       <!-- Order 5 and up: these come after the stock buttons' own steps, and the last one wins. -->
-      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="NwSettingsDlg" Order="5">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1") AND NOT WIX_UPGRADE_DETECTED</Publish>
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="NwSettingsDlg" Order="5">NOT Installed AND NOT WIX_UPGRADE_DETECTED</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="NwSettingsDlg" Order="5">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1") AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="NwSettingsDlg" Order="5">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT</Publish>
     </UI>
   </Fragment>
 </Wix>
