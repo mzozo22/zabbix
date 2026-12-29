@@ -15,6 +15,6 @@
 #ifndef _ZABBIX_AGENT2_DESC_H_
 #define _ZABBIX_AGENT2_DESC_H_
 
-#define VER_FILEDESCRIPTION_STR		"netwatch_agentd.exe"
+#define VER_FILEDESCRIPTION_STR		"netwatch-agent2.exe"
 
 #endif

@@ -54,6 +54,8 @@ END
 //
 
 1                       11      DISCARDABLE     "MSG00001.bin"
+#else
+1                       ICON    "netwatch.ico"
 #endif    // ZABBIX_AGENT2
 
 #endif    // English (U.S.) resources

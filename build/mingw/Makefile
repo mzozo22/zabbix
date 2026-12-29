@@ -73,11 +73,11 @@ ifeq ("$(ARCH)", "x86")
 	CFLAGS := $(CFLAGS) -m32
 	CGO_CFLAGS := $(CGO_CFLAGS) -m32
 	GOARCH := 386
-	TARGETBIN=$(TOPDIR)\bin\win32\netwatch_agentd.exe
+	TARGETBIN=$(TOPDIR)\bin\win32\netwatch-agent2.exe
 	RFLAGS := $(RFLAGS) --target=pe-i386
 
 else
-	TARGETBIN=$(TOPDIR)\bin\win64\netwatch_agentd.exe
+	TARGETBIN=$(TOPDIR)\bin\win64\netwatch-agent2.exe
 	GOARCH := amd64
 	RFLAGS := $(RFLAGS) --target=pe-x86-64
 endif
@@ -105,8 +105,8 @@ PKG=golang.zabbix.com/agent2/pkg/version
 
 GOLDFLAGS = -X $(PKG).compileOs=windows
 GOLDFLAGS += -X $(PKG).compileArch=$(GOARCH)
-GOLDFLAGS += -X main.confDefault=netwatch_agentd.conf
-GOLDFLAGS += -X main.applicationName=netwatch_agentd
+GOLDFLAGS += -X main.confDefault=netwatch_agent2.conf
+GOLDFLAGS += -X main.applicationName=netwatch-agent2
 
 all: $(TARGETBIN)
 
@@ -248,8 +248,8 @@ $(OUTPUTDIR)\persistent_state.o: $(TOPDIR)\src\zabbix_agent\logfiles\persistent_
 $(OUTPUTDIR)\logfiles.o: $(TOPDIR)\src\zabbix_agent\logfiles\logfiles.c
 	$(CC) $(CFLAGS) -DUNICODE -c $^ -o $@
 
-$(TARGETDIR)\resource.syso: $(TOPDIR)\build\win32\project\resource.rc
-	$(WINDRES) $^ $(RFLAGS) -D _WINDOWS -D ZABBIX_AGENT2 -o $@
+$(TARGETDIR)\resource.syso: $(TOPDIR)\build\win32\project\resource.rc $(TOPDIR)\build\win32\project\netwatch.ico
+	$(WINDRES) $< $(RFLAGS) -I $(TOPDIR)\build\win32\project -D _WINDOWS -D ZABBIX_AGENT2 -o $@
 
 $(OUTPUTDIR)\libagent.a: $(OBJS)
 	$(AR) rcs $@ $^

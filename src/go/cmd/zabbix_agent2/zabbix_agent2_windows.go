@@ -17,7 +17,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"golang.zabbix.com/agent2/pkg/pdh"
 	"golang.zabbix.com/sdk/errs"
@@ -39,8 +38,9 @@ const osDependentUsageMessageFormat = //
 
 func init() {
 	if path, err := os.Executable(); err == nil {
-		dir, name := filepath.Split(path)
-		confDefault = dir + strings.TrimSuffix(name, filepath.Ext(name)) + ".conf"
+		// The configuration file name differs from the executable name (netwatch-agent2.exe),
+		// so it cannot be derived from it.
+		confDefault = filepath.Join(filepath.Dir(path), "netwatch_agent2.conf")
 	}
 }
 

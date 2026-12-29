@@ -97,11 +97,11 @@ const helpMessageFormat = //
 Options:
 %[1]s
 
-Example: netwatch_agentd -c %[2]s
+Example: netwatch-agent2 -c %[2]s
 
-Report bugs to: <https://support.netwatch.ai>
-Netwatch home page: <https://www.netwatch.ai>
-Documentation: <https://www.netwatch.ai/documentation>
+Report bugs to: <https://www.support.netwatch.ai>
+Netwatch home page: <https://www.support.netwatch.ai>
+Documentation: <https://www.support.netwatch.ai>
 `
 
 // variables set at build
@@ -162,7 +162,7 @@ func main() {
 		if !errors.As(err, &cliErr) {
 			fmt.Fprintf(
 				os.Stderr,
-				"netwatch_agentd [%d]: ERROR: %s\n",
+				"netwatch-agent2 [%d]: ERROR: %s\n",
 				os.Getpid(),
 				err.Error(),
 			)
@@ -171,7 +171,7 @@ func main() {
 
 		fmt.Fprintf(
 			os.Stderr,
-			"netwatch_agentd [%d]: ERROR: %s\n",
+			"netwatch-agent2 [%d]: ERROR: %s\n",
 			os.Getpid(),
 			cliErr.Message,
 		)
