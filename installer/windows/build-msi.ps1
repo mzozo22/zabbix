@@ -1,0 +1,52 @@
+# Builds the Netwatch Agent MSI from the compiled agent.
+#   powershell -ExecutionPolicy Bypass -File build-msi.ps1
+param(
+    [string]$Version  = '8.0.1',
+    [string]$AgentDir = "C:\netwatch\Netwatch_agent-$Version",
+    [string]$WixDir   = 'C:\netwatch\wix314',
+    [string]$OutDir   = 'C:\netwatch\msi'
+)
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+
+Write-Host '1. Checking the compiled agent'
+$exe = Join-Path $AgentDir 'sbin\Netwatch_agent.exe'
+if (-not (Test-Path $exe)) { throw "Not found: $exe" }
+$found = (Get-Item $exe).VersionInfo.ProductVersion
+if ("$found" -notlike "$Version*") { throw "The program is version '$found', not $Version" }
+
+Write-Host '2. Checking the WiX tools'
+if (-not (Test-Path "$WixDir\candle.exe")) {
+    Write-Host '   Downloading WiX 3.14.1 (about 40 MB)'
+    $zip = Join-Path $env:TEMP 'wix314-binaries.zip'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing -OutFile $zip 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') {
+        throw 'The WiX download is not the expected file. Stopping.'
+    }
+    Expand-Archive $zip $WixDir -Force
+}
+
+Write-Host '3. Preparing the licence screen'
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$text = [IO.File]::ReadAllText("$here\AGPL-3.0.txt") -replace '\\', '\\' -replace '([{}])', '\$1' -replace '\r?\n', "\par`r`n"
+[IO.File]::WriteAllText("$OutDir\license.rtf", "{\rtf1\ansi\deff0{\fonttbl{\f0 Consolas;}}\f0\fs14`r`n$text}", [Text.Encoding]::ASCII)
+
+Write-Host '4. Compiling the installer description (candle)'
+& "$WixDir\candle.exe" -nologo -arch x64 -ext WixUIExtension -ext WixUtilExtension -ext WixFirewallExtension `
+    "-dVersion=$Version" "-dAgentDir=$AgentDir" "-dInstallerDir=$here" "-dOutDir=$OutDir" `
+    -out "$OutDir\Netwatch_Agent.wixobj" "$here\Netwatch_Agent.wxs"
+if ($LASTEXITCODE) { throw 'candle failed, see the messages above' }
+
+Write-Host '5. Packing everything into the MSI (light)'
+$msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
+# ICE61 only warns that the same version may be installed over itself, which is intended.
+& "$WixDir\light.exe" -nologo -sice:ICE61 -spdb -cultures:en-us -ext WixUIExtension -ext WixUtilExtension -ext WixFirewallExtension `
+    -out $msi "$OutDir\Netwatch_Agent.wixobj"
+if ($LASTEXITCODE) { throw 'light failed, see the messages above' }
+
+Write-Host ''
+Write-Host "Done: $msi"
+Get-Item $msi | Select-Object Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}, LastWriteTime | Format-List
+Get-FileHash $msi -Algorithm SHA256 | Select-Object Hash | Format-List

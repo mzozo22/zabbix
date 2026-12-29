@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Netwatch Agent installer (WiX Toolset v3.14). Written by Netwatch.
+  Build it with build-msi.ps1, which supplies the $(var.*) values.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+
+  <!-- Id="*" gives every build its own ProductCode.
+       UpgradeCode is what ties all versions together. NEVER change it. -->
+  <Product Id="*" Name="Netwatch Agent" Language="1033" Codepage="1252"
+           Version="$(var.Version)" Manufacturer="NETWATCH.AI"
+           UpgradeCode="0B0A7C39-41BE-4E4D-9E0C-6A5A2F3B8D17">
+
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
+             Description="Netwatch Agent $(var.Version) (64-bit)" Manufacturer="NETWATCH.AI" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- A new version replaces the old one. AllowSameVersionUpgrades lets a rebuilt 8.0.1 replace 8.0.1. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Netwatch Agent is already installed." />
+
+    <Icon Id="netwatch.ico" SourceFile="$(var.InstallerDir)\netwatch.ico" />
+    <Property Id="ARPPRODUCTICON" Value="netwatch.ico" />
+    <Property Id="ARPHELPLINK" Value="https://docs.netwatch.ai" />
+    <Property Id="ARPCONTACT" Value="support@netwatch.ai" />
+
+    <!-- ===== Settings. These can also be given on the msiexec command line. ===== -->
+    <Property Id="SERVER" Secure="yes" />
+    <Property Id="SERVERACTIVE" Secure="yes" />
+    <Property Id="HOSTNAME" Secure="yes" />
+    <Property Id="ENABLE_FIREWALL" Value="1" Secure="yes" />
+
+    <!-- If the firewall option was switched off last time, an upgrade keeps it off. -->
+    <Property Id="OLDFIREWALLRULE">
+      <RegistrySearch Id="FindFirewallRule" Root="HKLM" Key="SOFTWARE\Netwatch\Agent"
+                      Name="FirewallRule" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="ENABLE_FIREWALL" Value="0" After="AppSearch" Sequence="first">WIX_UPGRADE_DETECTED AND NOT OLDFIREWALLRULE</SetProperty>
+
+    <!-- Remember a custom install folder, so an upgrade goes to the same place. -->
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="FindInstallDir" Root="HKLM" Key="SOFTWARE\Netwatch\Agent"
+                      Name="InstallDir" Type="raw" Win64="yes" />
+    </Property>
+
+    <!-- ===== Checks before anything is installed ===== -->
+    <Property Id="WIN10ORLATER">
+      <RegistrySearch Id="FindWin10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentMajorVersionNumber" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="Netwatch Agent needs Windows 10, Windows Server 2016 or later.">Installed OR WIN10ORLATER</Condition>
+
+    <Property Id="OTHERSERVICE">
+      <RegistrySearch Id="FindOtherService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\Netwatch Agent"
+                      Name="ImagePath" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="An older Netwatch Agent, installed another way, is on this computer. Remove it first, then run this installer again.">Installed OR WIX_UPGRADE_DETECTED OR NOT OTHERSERVICE</Condition>
+
+    <!-- ===== Where the files go ===== -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Netwatch Agent">
+          <Directory Id="LicenseDir" Name="LICENSES" />
+          <Directory Id="AgentDDir" Name="netwatch_agent2.d">
+            <Directory Id="PluginsDDir" Name="plugins.d" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="Netwatch Agent" Level="1">
+      <ComponentGroupRef Id="Program" />
+      <ComponentGroupRef Id="LicenceText" />
+      <ComponentGroupRef Id="Settings" />
+      <ComponentGroupRef Id="PluginSettings" />
+    </Feature>
+
+    <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
+      <Component Id="AgentExe" Guid="*">
+        <File Id="AgentExeFile" Name="Netwatch_agent.exe" Source="$(var.AgentDir)\sbin\Netwatch_agent.exe" KeyPath="yes" />
+        <!-- Same name, arguments and start type as "Netwatch_agent.exe -i" would use. -->
+        <ServiceInstall Id="AgentService" Name="Netwatch Agent" DisplayName="Netwatch Agent"
+                        Description="Provides system monitoring" Type="ownProcess" Start="auto"
+                        Account="LocalSystem" ErrorControl="normal" Vital="yes"
+                        Arguments="-c &quot;[INSTALLFOLDER]netwatch_agent2.conf&quot; -f=false" />
+        <ServiceControl Id="AgentServiceControl" Name="Netwatch Agent"
+                        Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <!-- Lets the service write to the Windows event log. -->
+        <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\Netwatch Agent">
+          <RegistryValue Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\System32\EventCreate.exe" />
+          <RegistryValue Name="TypesSupported" Type="integer" Value="7" />
+          <RegistryValue Name="CustomSource" Type="integer" Value="1" />
+        </RegistryKey>
+      </Component>
+      <Component Id="SetConfigScript" Guid="*">
+        <File Id="SetConfigFile" Name="set-config.ps1" Source="$(var.InstallerDir)\set-config.ps1" KeyPath="yes" />
+      </Component>
+      <Component Id="Readme" Guid="*">
+        <File Id="ReadmeFile" Name="README.txt" Source="$(var.InstallerDir)\README.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="SourceOffer" Guid="*">
+        <File Id="SourceOfferFile" Name="source-offer.txt" Source="$(var.InstallerDir)\source-offer.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="FirewallRule" Guid="8D7B0A56-0B0E-4C5E-A9F3-52A7E7F0C4B1" Win64="yes">
+        <Condition>ENABLE_FIREWALL = "1"</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Netwatch\Agent" Name="FirewallRule" Type="integer" Value="1" KeyPath="yes" />
+        <fw:FirewallException xmlns:fw="http://schemas.microsoft.com/wix/FirewallExtension"
+            Id="AgentPort" Name="Netwatch Agent" Port="10050" Protocol="tcp" Scope="any" IgnoreFailure="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="LicenceText" Directory="LicenseDir">
+      <Component Id="Licence" Guid="*">
+        <File Id="LicenceFile" Name="AGPL-3.0.txt" Source="$(var.InstallerDir)\AGPL-3.0.txt" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- NeverOverwrite + Permanent: an existing settings file is never replaced or deleted. -->
+    <ComponentGroup Id="Settings" Directory="INSTALLFOLDER">
+      <Component Id="MainConf" Guid="*" NeverOverwrite="yes" Permanent="yes">
+        <File Id="MainConfFile" Name="netwatch_agent2.conf" Source="$(var.AgentDir)\conf\netwatch_agent2.conf" KeyPath="yes" />
+      </Component>
+      <Component Id="Choices" Guid="5E2F6C1D-93E4-4B7C-8B1A-1D0C9E6F7A22" Win64="yes">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Netwatch\Agent">
+          <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RegistryValue Name="Server" Type="string" Value="[SERVER]" />
+          <RegistryValue Name="ServerActive" Type="string" Value="[SERVERACTIVE]" />
+          <RegistryValue Name="Hostname" Type="string" Value="[HOSTNAME]" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="PluginSettings" Directory="PluginsDDir">
+      <?foreach P in ceph;docker;ember;memcached;modbus;mongodb;mqtt;mssql;mysql;nvidia;oracle;postgresql;redis;smart?>
+      <Component Id="Plugin_$(var.P)" Guid="*" NeverOverwrite="yes" Permanent="yes">
+        <File Id="PluginFile_$(var.P)" Name="$(var.P).conf"
+              Source="$(var.AgentDir)\conf\netwatch_agent2.d\plugins.d\$(var.P).conf" KeyPath="yes" />
+      </Component>
+      <?endforeach?>
+    </ComponentGroup>
+
+    <!-- ===== Put the chosen settings into netwatch_agent2.conf =====
+         Runs set-config.ps1 after the files and registry values are in place and before the
+         service starts. An upgrade leaves the settings alone unless new ones are given. -->
+    <SetProperty Id="WriteSettings" Before="WriteSettings" Sequence="execute"
+        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]set-config.ps1&quot;" />
+    <CustomAction Id="WriteSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="WriteSettings" After="WriteRegistryValues">NOT Installed AND (NOT WIX_UPGRADE_DETECTED OR SERVER OR SERVERACTIVE OR HOSTNAME)</Custom>
+    </InstallExecuteSequence>
+
+    <!-- ===== Screens ===== -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.OutDir)\license.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerDir)\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerDir)\dialog.bmp" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UIRef Id="NetwatchUI" />
+  </Product>
+
+  <!-- Welcome, licence, folder, Netwatch settings, ready. Upgrades skip the settings screen. -->
+  <Fragment>
+    <UI Id="NetwatchUI">
+      <UIRef Id="WixUI_InstallDir" />
+
+      <Dialog Id="NwSettingsDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="ServerLabel" Type="Text" X="20" Y="54" Width="330" Height="12" NoPrefix="yes" Text="Netwatch server address (name or IP, separate several with commas):" />
+        <Control Id="ServerEdit" Type="Edit" X="20" Y="67" Width="320" Height="17" Property="SERVER" Text="{255}" />
+        <Control Id="ActiveLabel" Type="Text" X="20" Y="92" Width="330" Height="12" NoPrefix="yes" Text="Server for active checks (leave empty to use the address above):" />
+        <Control Id="ActiveEdit" Type="Edit" X="20" Y="105" Width="320" Height="17" Property="SERVERACTIVE" Text="{255}" />
+        <Control Id="HostLabel" Type="Text" X="20" Y="130" Width="330" Height="12" NoPrefix="yes" Text="Host name, as set on the server (leave empty to use this computer's name):" />
+        <Control Id="HostEdit" Type="Edit" X="20" Y="143" Width="320" Height="17" Property="HOSTNAME" Text="{255}" />
+        <Control Id="Firewall" Type="CheckBox" X="20" Y="172" Width="330" Height="17" Property="ENABLE_FIREWALL" CheckBoxValue="1" Text="Allow the server to connect through Windows Firewall (TCP port 10050)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="SpawnDialog" Value="NwNeedServerDlg" Order="1">NOT SERVER</Publish>
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2">SERVER</Publish>
+        </Control>
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Netwatch settings" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Tell the agent which server it reports to." />
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+
+      <Dialog Id="NwNeedServerDlg" Width="260" Height="85" Title="[ProductName] Setup">
+        <Control Id="OK" Type="PushButton" X="102" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Text" Type="Text" X="20" Y="18" Width="220" Height="30" NoPrefix="yes" Text="Please enter the address of your Netwatch server." />
+      </Dialog>
+
+      <!-- Order 5 and up: these come after the stock buttons' own steps, and the last one wins. -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="NwSettingsDlg" Order="5">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1") AND NOT WIX_UPGRADE_DETECTED</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="NwSettingsDlg" Order="5">NOT Installed AND NOT WIX_UPGRADE_DETECTED</Publish>
+    </UI>
+  </Fragment>
+</Wix>
