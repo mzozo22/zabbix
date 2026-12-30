@@ -4,7 +4,7 @@
 # installer saved in the "previous-version" folder.
 param(
     [switch]$Import,
-    [string]$Dir = $PSScriptRoot,
+    [string]$Dir = (Split-Path $PSScriptRoot),   # this script is in "defaults"
     [string]$Key = 'HKLM:\SOFTWARE\Netwatch\Agent',
     [hashtable]$Choices            # used for testing instead of the registry
 )
@@ -47,6 +47,7 @@ try {
     }
     # Make a live copy of every settings file that is not there yet.
     foreach ($f in Get-ChildItem -LiteralPath $defaults -Recurse -File) {
+        if ($f.Extension -ne '.conf') { continue }
         $to = Join-Path $Dir $f.FullName.Substring($defaults.Length + 1)
         if (Test-Path -LiteralPath $to) { continue }
         $null = New-Item -ItemType Directory -Force (Split-Path $to)

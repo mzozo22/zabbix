@@ -112,15 +112,6 @@
           <RegistryValue Name="CustomSource" Type="integer" Value="1" />
         </RegistryKey>
       </Component>
-      <Component Id="SetConfigScript" Guid="*">
-        <File Id="SetConfigFile" Name="set-config.ps1" Source="$(var.InstallerDir)\set-config.ps1" KeyPath="yes" />
-      </Component>
-      <Component Id="Readme" Guid="*">
-        <File Id="ReadmeFile" Name="README.txt" Source="$(var.InstallerDir)\README.txt" KeyPath="yes" />
-      </Component>
-      <Component Id="SourceOffer" Guid="*">
-        <File Id="SourceOfferFile" Name="source-offer.txt" Source="$(var.InstallerDir)\source-offer.txt" KeyPath="yes" />
-      </Component>
       <Component Id="FirewallRule" Guid="8D7B0A56-0B0E-4C5E-A9F3-52A7E7F0C4B1" Win64="yes">
         <Condition>ENABLE_FIREWALL = "1"</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Netwatch\Agent" Name="FirewallRule" Type="integer" Value="1" KeyPath="yes" />
@@ -133,11 +124,18 @@
       <Component Id="Licence" Guid="*">
         <File Id="LicenceFile" Name="AGPL-3.0.txt" Source="$(var.InstallerDir)\AGPL-3.0.txt" KeyPath="yes" />
       </Component>
+      <!-- The licence requires this notice and the source code offer to stay with the program. -->
+      <Component Id="Notice" Guid="*">
+        <File Id="NoticeFile" Name="NOTICE.txt" Source="$(var.InstallerDir)\NOTICE.txt" KeyPath="yes" />
+      </Component>
     </ComponentGroup>
 
     <!-- Untouched copies of the settings files go in "defaults". set-config.ps1 makes the live copies
          from them where missing, so an upgrade or removal never replaces or deletes live settings. -->
     <ComponentGroup Id="Defaults" Directory="DefaultsDir">
+      <Component Id="SetConfigScript" Guid="*">
+        <File Id="SetConfigFile" Name="set-config.ps1" Source="$(var.InstallerDir)\set-config.ps1" KeyPath="yes" />
+      </Component>
       <Component Id="MainConf" Guid="*">
         <File Id="MainConfFile" Name="netwatch_agent2.conf" Source="$(var.InstallerDir)\netwatch_agent2.conf" KeyPath="yes" />
       </Component>
@@ -185,7 +183,7 @@
     <!-- 4. set-config.ps1 puts the settings into netwatch_agent2.conf and tests the result.
             On an upgrade from 8.x it keeps the settings that are there, unless new ones are given. -->
     <CustomAction Id="WriteSettingsNew" Property="WriteSettings" Execute="immediate"
-        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]set-config.ps1&quot;" />
+        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[DefaultsDir]set-config.ps1&quot;" />
     <CustomAction Id="WriteSettingsImport" Property="WriteSettings" Execute="immediate"
         Value="[WriteSettings] -Import" />
     <CustomAction Id="WriteSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
