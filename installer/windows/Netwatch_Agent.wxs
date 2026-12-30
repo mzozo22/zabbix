@@ -41,6 +41,7 @@
     <Property Id="SERVER" Secure="yes" />
     <Property Id="SERVERACTIVE" Secure="yes" />
     <Property Id="HOSTNAME" Secure="yes" />
+    <Property Id="HOSTMETADATA" Secure="yes" />
     <Property Id="ENABLE_FIREWALL" Value="1" Secure="yes" />
 
     <!-- If the firewall option was switched off last time, an upgrade keeps it off. -->
@@ -149,6 +150,7 @@
           <RegistryValue Name="Server" Type="string" Value="[SERVER]" />
           <RegistryValue Name="ServerActive" Type="string" Value="[SERVERACTIVE]" />
           <RegistryValue Name="Hostname" Type="string" Value="[HOSTNAME]" />
+          <RegistryValue Name="HostMetadata" Type="string" Value="[HOSTMETADATA]" />
         </RegistryKey>
       </Component>
     </ComponentGroup>

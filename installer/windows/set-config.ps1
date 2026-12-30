@@ -16,12 +16,13 @@ function Undo { if ($before) { [IO.File]::WriteAllBytes($conf, $before) } elseif
 try {
     if (-not $Choices) {
         $r = Get-ItemProperty -LiteralPath $Key
-        $Choices = @{ Server = $r.Server; ServerActive = $r.ServerActive; Hostname = $r.Hostname }
+        $Choices = @{ Server = $r.Server; ServerActive = $r.ServerActive; Hostname = $r.Hostname; HostMetadata = $r.HostMetadata }
     }
     # Remove line breaks, so one value can never become two settings.
     $server = ("$($Choices.Server)"       -replace '[\x00-\x1f]', '').Trim()
     $active = ("$($Choices.ServerActive)" -replace '[\x00-\x1f]', '').Trim()
     $name   = ("$($Choices.Hostname)"     -replace '[\x00-\x1f]', '').Trim()
+    $meta   = ("$($Choices.HostMetadata)" -replace '[\x00-\x1f]', '').Trim()
 
     $defaults = Join-Path $Dir 'defaults'
     $prev = Join-Path $Dir 'previous-version'
@@ -139,6 +140,7 @@ try {
     }
     if ($server) { Set-Setting 'Server' $server }
     if ($active) { Set-Setting 'ServerActive' $active }
+    if ($meta) { Set-Setting 'HostMetadata' $meta }
 
     if ($name) { Set-Setting 'Hostname' $name }
     else {
