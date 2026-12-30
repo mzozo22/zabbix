@@ -138,7 +138,7 @@
          from them where missing, so an upgrade or removal never replaces or deletes live settings. -->
     <ComponentGroup Id="Defaults" Directory="DefaultsDir">
       <Component Id="MainConf" Guid="*">
-        <File Id="MainConfFile" Name="netwatch_agent2.conf" Source="$(var.AgentDir)\conf\netwatch_agent2.conf" KeyPath="yes" />
+        <File Id="MainConfFile" Name="netwatch_agent2.conf" Source="$(var.InstallerDir)\netwatch_agent2.conf" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 

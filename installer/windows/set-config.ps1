@@ -9,6 +9,10 @@ param(
     [hashtable]$Choices            # used for testing instead of the registry
 )
 $ErrorActionPreference = 'Stop'
+$conf = Join-Path $Dir 'netwatch_agent2.conf'
+$before = if (Test-Path -LiteralPath $conf) { [IO.File]::ReadAllBytes($conf) }
+# After a failure, put the settings file back the way it was.
+function Undo { if ($before) { [IO.File]::WriteAllBytes($conf, $before) } elseif (Test-Path -LiteralPath $conf) { Remove-Item -LiteralPath $conf } }
 try {
     if (-not $Choices) {
         $r = Get-ItemProperty -LiteralPath $Key
@@ -19,11 +23,25 @@ try {
     $active = ("$($Choices.ServerActive)" -replace '[\x00-\x1f]', '').Trim()
     $name   = ("$($Choices.Hostname)"     -replace '[\x00-\x1f]', '').Trim()
 
-    $conf = Join-Path $Dir 'netwatch_agent2.conf'
     $defaults = Join-Path $Dir 'defaults'
-    if ($Import -and (Test-Path -LiteralPath $conf)) {
+    $prev = Join-Path $Dir 'previous-version'
+    $oldFile = $null
+    if ($Import) {
+        # Settings of an older agent, saved by the installer.
+        $oldFile = Join-Path $prev 'old.conf'
+        $oldPath = [IO.File]::ReadAllLines((Join-Path $prev 'old-path.txt'))[0].Trim()
+        $oldD = @(Get-ChildItem -LiteralPath $prev -Directory -Filter 'netwatch_agent*.d')
+    } elseif ((Test-Path -LiteralPath $conf) -and -not (Select-String -LiteralPath $conf -Pattern '^# Layout version: 8\.0' -Quiet)) {
+        # An early 8.0.1 settings file: move its settings into the current layout.
+        $oldFile = Join-Path $prev 'netwatch_agent2.conf.old-layout'
+        $oldPath = $conf
+        $oldD = @(Get-ChildItem -LiteralPath $Dir -Directory -Filter 'netwatch_agent*.d')
+        $null = New-Item -ItemType Directory -Force $prev
+        Copy-Item -LiteralPath $conf $oldFile -Force
+    }
+    if ($oldFile -and (Test-Path -LiteralPath $conf)) {
         # Start from the new version's own file, and keep a copy of the one that was here.
-        Copy-Item -LiteralPath $conf (Join-Path $Dir 'previous-version\netwatch_agent2.conf.replaced') -Force
+        Copy-Item -LiteralPath $conf (Join-Path $prev 'netwatch_agent2.conf.replaced') -Force
         Remove-Item -LiteralPath $conf
     }
     # Make a live copy of every settings file that is not there yet.
@@ -43,16 +61,14 @@ try {
         if ($i -ge 0) { $lines.Insert($i + 1, "$Name=$Value") } else { $lines.Add("$Name=$Value") }
     }
 
-    if ($Import) {
-        $prev = Join-Path $Dir 'previous-version'
-        $oldPath = [IO.File]::ReadAllLines((Join-Path $prev 'old-path.txt'))[0].Trim()
-        $oldDir = $oldPath.Substring(0, $oldPath.LastIndexOf('\'))
+    if ($oldFile) {
+        $oldDir = $oldPath -replace '[\\/][^\\/]+$', ''
         $newD = Join-Path $Dir 'netwatch_agent2.d'
 
         # Old extra settings files. Files with nothing switched on are skipped, so the new
         # agent keeps its own up-to-date examples.
-        $oldD = @(Get-ChildItem -LiteralPath $prev -Directory -Filter 'netwatch_agent*.d')
         foreach ($d in $oldD) {
+            if ($d.FullName -eq $newD) { continue }
             foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Recurse -File) {
                 if (-not (Select-String -LiteralPath $f.FullName -Pattern '^\s*[^#\s]' -Quiet)) { continue }
                 $to = Join-Path $newD $f.FullName.Substring($d.FullName.Length + 1)
@@ -64,7 +80,7 @@ try {
 
         # Collect every setting that is switched on in the old file, in its original order.
         $carry = [Collections.Generic.List[string]]::new()
-        foreach ($l in [IO.File]::ReadAllLines((Join-Path $prev 'old.conf'))) {
+        foreach ($l in [IO.File]::ReadAllLines($oldFile)) {
             if ($l -notmatch '^\s*([^#=\s][^=]*?)\s*=\s*(.*?)\s*$') { continue }
             $k = $Matches[1]; $v = $Matches[2]
             if ($k -eq 'LogFile' -and $v -match '\\netwatch_agentd?\.log$') { continue }   # new log, new name
@@ -82,16 +98,34 @@ try {
             $carry.Add("$k=$v")
         }
 
-        # Switch off the new file's own value for anything carried over, then add the old values.
-        $keys = @('Server', 'ServerActive', 'Hostname') + @($carry | ForEach-Object { $_.Split('=')[0] })
-        for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($lines[$i] -match '^\s*([^#=\s][^=]*?)\s*=' -and $Matches[1] -ne 'Include' -and $keys -contains $Matches[1]) {
-                $lines[$i] = '# ' + $lines[$i]
-            }
+        # These may appear more than once. For any other setting the agent uses one value, the last.
+        $many = '^(UserParameter|Alias|PerfCounter|PerfCounterEn|Include|Plugins\..*|(Allow|Deny)Key(Regexp)?)$'
+        $groups = [ordered]@{}
+        foreach ($l in $carry) {
+            $k = $l.Split('=')[0]
+            $g = if ($k -match '^(Allow|Deny)Key') { 'DenyKey' } else { $k }   # their order matters, keep them together
+            if (-not $groups.Contains($g) -or $k -notmatch $many) { $groups[$g] = @() }
+            if ($groups[$g] -notcontains $l) { $groups[$g] += $l }
         }
-        $lines.Add('')
-        $lines.Add('### Settings carried over from the previous Netwatch agent')
-        foreach ($l in $carry) { if ($l -notlike 'Include=*' -or -not $lines.Contains($l)) { $lines.Add($l) } }
+
+        # Switch off example values that the old file did not have.
+        foreach ($k in 'Server', 'ServerActive', 'Hostname', 'HostMetadata') {
+            $i = $lines.FindIndex([Predicate[string]]{ param($l) $l -match "^$k=" })
+            if (-not $groups.Contains($k) -and $i -ge 0) { $lines[$i] = '# ' + $lines[$i] }
+        }
+
+        # Put every old setting in its own place in the new file, or at the end if it has none.
+        $rest = @()
+        foreach ($g in $groups.Keys) {
+            $i = $lines.FindIndex([Predicate[string]]{ param($l) $l -match "^$g=" })
+            if ($i -lt 0) { $i = $lines.FindIndex([Predicate[string]]{ param($l) $l -match "^# $g=" }) }
+            if ($i -lt 0) { $rest += $groups[$g]; continue }
+            if ($g -eq 'Include') { $i++ } else { $lines.RemoveAt($i) }
+            $lines.InsertRange($i, [string[]]$groups[$g])
+        }
+        if ($rest) {
+            $lines.AddRange([string[]](@('', '####### OTHER SETTINGS KEPT FROM THE PREVIOUS AGENT #######') + $rest))
+        }
         Write-Output "Carried over $($carry.Count) settings from $oldPath"
     }
 
@@ -113,9 +147,18 @@ try {
         if ($i -ge 0) { $lines[$i] = '# Hostname=Windows host' }
     }
 
-    # Keep the log beside the program instead of in the root of C:.
-    if (-not ($lines -match '^\s*LogFile\s*=')) {
-        Set-Setting 'LogFile' (Join-Path $Dir 'netwatch_agent2.log')
+    # Use this computer's own data folder, and make sure the log folder exists. Only the system
+    # and administrators may write to it, because the agent runs with full rights.
+    if ($env:ProgramData) {
+        $data = Join-Path $env:ProgramData 'Netwatch Agent'
+        for ($i = 0; $i -lt $lines.Count; $i++) { $lines[$i] = $lines[$i].Replace('C:\ProgramData\Netwatch Agent', $data) }
+        if ($lines -match ('^LogFile=' + [regex]::Escape("$data\"))) {
+            $null = New-Item -ItemType Directory -Force (Join-Path $data 'Logs')
+            $ErrorActionPreference = 'Continue'
+            $null = & icacls.exe $data /setowner '*S-1-5-32-544' /T /C /Q 2>&1
+            $null = & icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1
+            $ErrorActionPreference = 'Stop'
+        }
     }
 
     [IO.File]::WriteAllLines($conf, $lines, (New-Object Text.UTF8Encoding $false))
@@ -128,10 +171,11 @@ try {
         $check = & $exe -c $conf -T 2>&1 | ForEach-Object { "$_" }
         $code = $LASTEXITCODE
         $check | Write-Output
-        if ($code) { Write-Output 'The new agent does not accept these settings.'; exit 1 }
+        if ($code) { Write-Output 'The new agent does not accept these settings.'; Undo; exit 1 }
     }
     exit 0
 } catch {
     Write-Output "Could not write the settings: $_"
+    Undo
     exit 1
 }
