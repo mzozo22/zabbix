@@ -45,8 +45,6 @@ $msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
 & "$WixDir\light.exe" -nologo -sice:ICE61 -spdb -cultures:en-us -ext WixUIExtension -ext WixUtilExtension -ext WixFirewallExtension `
     -out $msi "$OutDir\Netwatch_Agent.wixobj"
 if ($LASTEXITCODE) { throw 'light failed, see the messages above' }
-# The install script uses the MSI that lies next to it.
-Copy-Item "$here\Install-NetwatchAgent.ps1" $OutDir -Force
 
 Write-Host ''
 Write-Host "Done: $msi"
