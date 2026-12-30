@@ -112,6 +112,9 @@
           <RegistryValue Name="CustomSource" Type="integer" Value="1" />
         </RegistryKey>
       </Component>
+      <Component Id="Readme" Guid="*">
+        <File Id="ReadmeFile" Name="README.txt" Source="$(var.InstallerDir)\README.txt" KeyPath="yes" />
+      </Component>
       <Component Id="FirewallRule" Guid="8D7B0A56-0B0E-4C5E-A9F3-52A7E7F0C4B1" Win64="yes">
         <Condition>ENABLE_FIREWALL = "1"</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Netwatch\Agent" Name="FirewallRule" Type="integer" Value="1" KeyPath="yes" />
