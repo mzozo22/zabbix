@@ -1,30 +1,32 @@
-Netwatch Agent 8.0.1 - Licence notice and source code offer
-===========================================================
+Netwatch Agent
+==============
 
-Contains software Copyright (C) 2001-2026 Zabbix SIA, modified by Netwatch in
-December 2026.
+  Product:        Netwatch Agent
+  Version:        8.0.1
+  Released:       December 2026
+  Publisher:      NETWATCH.AI
+  Runs on:        64-bit Windows 10, Windows Server 2016 or later
+  Documentation:  https://docs.netwatch.ai
+  Support:        support@netwatch.ai
 
-This program is distributed under the GNU Affero General Public License,
-version 3 (AGPLv3). The full licence text is in AGPL-3.0.txt, in this folder.
-No warranty is provided, to the extent permitted by law.
+Licence
+-------
+GNU Affero General Public License, version 3 (AGPLv3). The full text is in
+AGPL-3.0.txt, in this folder. No warranty is provided, to the extent permitted
+by law.
+
+This is a modified version, dated December 2026, of software
+Copyright (C) 2001-2026 Zabbix SIA.
+
+Other components keep their own licences. To see their notices, run:
+Netwatch_agent.exe -V
 
 Source code
 -----------
-Netwatch will give anyone who has this program a complete, machine-readable
-copy of its corresponding source code, including the scripts used to build and
-install it.
-
-To request it, write to:
-
-  support@netwatch.ai
-
-Please put "Netwatch Agent 8.0.1 source" in the subject line.
+Anyone who has this program can get its complete corresponding source code,
+including the build and install scripts. Write to support@netwatch.ai with the
+subject "Netwatch Agent 8.0.1 source".
 
 This offer is valid for at least three years from the date you received this
-program, and for as long as Netwatch offers support for this version. If you ask
-for a copy on physical media, the charge will be no more than the reasonable
-cost of sending it.
-
-Third-party components bundled in the executable retain their own licences
-(OpenSSL, Eclipse Paho MQTT, go-modbus and others); their notices are shown by
-running:  Netwatch_agent.exe -V
+program, and for as long as Netwatch offers support for this version. A copy on
+physical media costs no more than the reasonable cost of sending it.
