@@ -95,9 +95,12 @@ try {
         Write-Output "Carried over $($carry.Count) settings from $oldPath"
     }
 
-    # No separate address for active checks: use the server address, but only on a new
-    # settings file, and leave out ranges such as 10.0.0.0/8, which are not valid there.
-    if (-not $active -and $server -and $lines.Contains('ServerActive=127.0.0.1')) {
+    # No separate address for active checks: use the server address, but only when the file has
+    # the example value or both settings were the same until now. Leave out ranges such as
+    # 10.0.0.0/8, which are not valid there.
+    $was = @{}
+    foreach ($l in $lines) { if ($l -match '^\s*(Server|ServerActive)\s*=\s*(.*?)\s*$') { $was[$Matches[1]] = $Matches[2] } }
+    if (-not $active -and $server -and $was['ServerActive'] -and ($was['ServerActive'] -in '127.0.0.1', $was['Server'])) {
         $active = (($server -split ',').Trim() | Where-Object { $_ -and $_ -notmatch '/' }) -join ','
     }
     if ($server) { Set-Setting 'Server' $server }
