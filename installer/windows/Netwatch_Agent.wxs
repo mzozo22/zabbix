@@ -56,6 +56,9 @@
                       Name="InstallDir" Type="raw" Win64="yes" />
     </Property>
 
+    <!-- The installer stops and starts the service itself, so skip Windows' "Files in Use" question. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
     <!-- ===== Checks before anything is installed ===== -->
     <Property Id="WIN10ORLATER">
       <RegistrySearch Id="FindWin10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
@@ -160,13 +163,18 @@
     </ComponentGroup>
 
     <!-- ===== Replacing an older agent, and writing the settings =====
-         Order: 1. save the old agent's settings   2. remove the old agent   3. install the new files
+         Order: 1. save the old agent's settings and stop it   2. remove the old agent   3. install the new files
                 4. write the settings              5. start the service
          If any step fails, Windows Installer undoes all of them, which puts the old agent back. -->
 
     <!-- 1. Copy the old settings file (found through the old service, or else in the install folder) and its
-            netwatch_agent*.d folder into "previous-version". No copy, no removal. -->
-    <Property Id="SaveScript" Value="$s=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\*' -ErrorAction SilentlyContinue | Where-Object ImagePath -match 'netwatch.agent' | Select-Object -First 1).ImagePath; $null=$s -match '^.*\s\x22?(\w:\\.+\.conf)'; $c=@($Matches.1)+@((Get-ChildItem -LiteralPath $d -Filter 'netwatch_agent*.conf' -ErrorAction SilentlyContinue).FullName) | Where-Object Length -gt 0 | Select-Object -First 1; $null=New-Item -ItemType Directory -Force $b; Copy-Item -LiteralPath $c (Join-Path $b 'old.conf') -Force; Set-Content -LiteralPath (Join-Path $b 'old-path.txt') $c -Encoding UTF8; Get-ChildItem -LiteralPath (Split-Path $c) -Directory -Filter 'netwatch_agent*.d' | Copy-Item -Destination $b -Recurse -Force" />
+            netwatch_agent*.d folder into "previous-version". No copy, no removal. Then stop the old
+            service. If the installation is undone, RestartOldAgent starts it again. -->
+    <SetProperty Id="RestartOldAgent" Before="RestartOldAgent" Sequence="execute"
+        Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\*' -ErrorAction SilentlyContinue | Where-Object ImagePath -match 'netwatch.agent' | ForEach-Object PSChildName | Start-Service&quot;" />
+    <CustomAction Id="RestartOldAgent" BinaryKey="WixCA" DllEntry="WixQuietExec64"
+                  Execute="rollback" Impersonate="no" Return="ignore" />
+    <Property Id="SaveScript" Value="$o=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\*' -ErrorAction SilentlyContinue | Where-Object ImagePath -match 'netwatch.agent' | Select-Object -First 1; $s=$o.ImagePath; $null=$s -match '^.*\s\x22?(\w:\\.+\.conf)'; $c=@($Matches.1)+@((Get-ChildItem -LiteralPath $d -Filter 'netwatch_agent*.conf' -ErrorAction SilentlyContinue).FullName) | Where-Object Length -gt 0 | Select-Object -First 1; $null=New-Item -ItemType Directory -Force $b; Copy-Item -LiteralPath $c (Join-Path $b 'old.conf') -Force; Set-Content -LiteralPath (Join-Path $b 'old-path.txt') $c -Encoding UTF8; Get-ChildItem -LiteralPath (Split-Path $c) -Directory -Filter 'netwatch_agent*.d' | Copy-Item -Destination $b -Recurse -Force; $o | Where-Object PSChildName | ForEach-Object PSChildName | Stop-Service -Force; Start-Sleep 2" />
     <SetProperty Id="SaveOldSettings" Before="SaveOldSettings" Sequence="execute"
         Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;$ErrorActionPreference='Stop'; $d='[INSTALLFOLDER]'; $b=$d+'previous-version'; [SaveScript]&quot;" />
     <CustomAction Id="SaveOldSettings" BinaryKey="WixCA" DllEntry="WixQuietExec64"
@@ -182,7 +190,8 @@
                   Execute="deferred" Impersonate="no" Return="check" />
 
     <InstallExecuteSequence>
-      <Custom Action="SaveOldSettings" After="InstallInitialize">(OLDAGENT742 OR OLDAGENT7414) AND NOT Installed</Custom>
+      <Custom Action="RestartOldAgent" After="InstallInitialize">(OLDAGENT742 OR OLDAGENT7414) AND NOT Installed</Custom>
+      <Custom Action="SaveOldSettings" After="RestartOldAgent">(OLDAGENT742 OR OLDAGENT7414) AND NOT Installed</Custom>
       <!-- InstallExecute makes step 1 really run before RemoveExistingProducts does step 2. -->
       <InstallExecute After="SaveOldSettings">NOT Installed</InstallExecute>
       <Custom Action="WriteSettingsNew" After="WriteRegistryValues">NOT Installed</Custom>
