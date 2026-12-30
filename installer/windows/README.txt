@@ -28,5 +28,5 @@ Help
 Licence
 -------
 This program is open-source software under the GNU Affero General Public
-License, version 3. The copyright notices, the list of changes and the source
-code offer are in LICENSES\NOTICE.txt.
+License, version 3. The copyright notices and the source code offer are in
+LICENSES\NOTICE.txt.
