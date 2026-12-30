@@ -40,7 +40,7 @@ Write-Host '4. Compiling the installer description (candle)'
 if ($LASTEXITCODE) { throw 'candle failed, see the messages above' }
 
 Write-Host '5. Packing everything into the MSI (light)'
-$msi = "$OutDir\Netwatch_agent-${Version}_x64.msi"
+$msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
 # ICE61 only warns that the same version may be installed over itself, which is intended.
 & "$WixDir\light.exe" -nologo -sice:ICE61 -spdb -cultures:en-us -ext WixUIExtension -ext WixUtilExtension -ext WixFirewallExtension `
     -out $msi "$OutDir\Netwatch_Agent.wixobj"
