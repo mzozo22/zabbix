@@ -250,18 +250,23 @@
   <Fragment>
     <UI Id="NetwatchUI">
       <UIRef Id="WixUI_InstallDir" />
+      <TextStyle Id="NwWhite" FaceName="Tahoma" Size="8" Red="255" Green="255" Blue="255" />
+      <TextStyle Id="NwWhiteTitle" FaceName="Tahoma" Size="9" Bold="yes" Red="255" Green="255" Blue="255" />
+      <Binary Id="NwBackground" SourceFile="$(var.InstallerDir)\settings-page.bmp" />
 
       <Dialog Id="NwSettingsDlg" Width="370" Height="270" Title="[ProductName] Setup">
-        <Control Id="ServerLabel" Type="Text" X="20" Y="51" Width="330" Height="12" NoPrefix="yes" Text="Netwatch server addresses allowed to poll this agent (passive checks):" />
+        <Control Id="ServerLabel" Type="Text" X="20" Y="51" Width="330" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Netwatch server addresses allowed to poll this agent (passive checks):" />
         <Control Id="ServerEdit" Type="Edit" X="20" Y="63" Width="320" Height="16" Property="SERVER" Text="{255}" />
-        <Control Id="ActiveLabel" Type="Text" X="20" Y="85" Width="330" Height="12" NoPrefix="yes" Text="Netwatch server address for active checks (host or host:port, blank to disable):" />
+        <Control Id="ActiveLabel" Type="Text" X="20" Y="85" Width="330" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Netwatch server address for active checks (host or host:port, blank to disable):" />
         <Control Id="ActiveEdit" Type="Edit" X="20" Y="97" Width="320" Height="16" Property="SERVERACTIVE" Text="{255}" />
-        <Control Id="HostLabel" Type="Text" X="20" Y="119" Width="330" Height="12" NoPrefix="yes" Text="Host name this agent reports (must match the Netwatch server):" />
+        <Control Id="HostLabel" Type="Text" X="20" Y="119" Width="330" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Host name this agent reports (must match the Netwatch server):" />
         <Control Id="HostEdit" Type="Edit" X="20" Y="131" Width="320" Height="16" Property="HOSTNAME" Text="{255}" />
-        <Control Id="PortLabel" Type="Text" X="20" Y="153" Width="60" Height="12" NoPrefix="yes" Text="Listen port:" />
+        <Control Id="PortLabel" Type="Text" X="20" Y="153" Width="60" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Listen port:" />
         <Control Id="PortEdit" Type="Edit" X="20" Y="165" Width="60" Height="16" Property="LISTENPORT" Text="{5}" />
-        <Control Id="Firewall" Type="CheckBox" X="100" Y="165" Width="240" Height="17" Property="ENABLE_FIREWALL" CheckBoxValue="1" Text="Open this port in Windows Firewall" />
-        <Control Id="TlsNote" Type="Text" X="20" Y="193" Width="330" Height="28" NoPrefix="yes" Text="Encryption (PSK / certificates) can be configured after install in netwatch_agent2.conf, or via msiexec properties for unattended installs." />
+        <!-- A check box can't have a see-through label, so its text is a control of its own. -->
+        <Control Id="Firewall" Type="CheckBox" X="100" Y="168" Width="10" Height="10" Property="ENABLE_FIREWALL" CheckBoxValue="1" />
+        <Control Id="FirewallLabel" Type="Text" X="115" Y="168" Width="230" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Open this port in Windows Firewall" />
+        <Control Id="TlsNote" Type="Text" X="20" Y="193" Width="330" Height="28" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Encryption (PSK / certificates) can be configured after install in netwatch_agent2.conf, or via msiexec properties for unattended installs." />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
           <Publish Property="NWPAGE" Value="1" Order="1">1</Publish>
           <Publish Event="SpawnDialog" Value="NwNeedServerDlg" Order="2">NOT SERVER</Publish>
@@ -274,11 +279,9 @@
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
         </Control>
-        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Netwatch settings" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Tell the agent which Netwatch server it reports to." />
-        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
-        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
-        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\NwWhiteTitle}Netwatch settings" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Tell the agent which Netwatch server it reports to." />
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="no" Text="NwBackground" />
       </Dialog>
 
       <Dialog Id="NwNeedServerDlg" Width="260" Height="85" Title="[ProductName] Setup">
