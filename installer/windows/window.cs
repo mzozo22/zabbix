@@ -37,7 +37,11 @@ sealed partial class SetupWindow : Form
     Page page;
     Job job;
     bool update;              // an agent is there already, so its settings are kept
+    bool newer;               // that agent is newer than this setup, which can only uninstall it then
     string product;           // the product code, when exactly this build is installed
+    string version = "";      // the version that is installed
+    bool keepsSettings = true;                                 // agents from before 8.0 may delete theirs
+    readonly List<string> installed = new List<string>();      // the product codes of all Netwatch agents here
     string problem = "";      // why the setup can't go on, or what went wrong
     string hint = "";         // what to correct on this page
     string step = "";
@@ -96,10 +100,10 @@ sealed partial class SetupWindow : Form
         host.Text = Environment.MachineName;
         port.Text = "10050";
 
-        repair = Push("&Repair", 24, 134, 120, 32, false, delegate { job = Job.Repair; Begin(); });
-        remove = Push("Re&move", 24, 204, 120, 32, false, delegate
+        repair = Push("&Repair", 24, 134, 120, 32, true, delegate { if (product == null) Show(Page.Licence); else { job = Job.Repair; Begin(); } });
+        remove = Push("U&ninstall", 24, 204, 120, 32, false, delegate
         {
-            if (Ask("Do you want to remove Netwatch Agent from this computer?")) { job = Job.Remove; Begin(); }
+            if (Ask("Do you want to uninstall Netwatch Agent and its service from this computer?")) { job = Job.Remove; Begin(); }
         });
         openLog = Push("Open &log", 24, 300, 120, 32, false, delegate
         {
@@ -133,15 +137,22 @@ sealed partial class SetupWindow : Form
         Version mine = new Version(Msi.FileProperty(msi, "ProductVersion"));
         foreach (string found in Msi.Related(UpgradeCode))
         {
-            if (string.Equals(found, code, StringComparison.OrdinalIgnoreCase)) { product = found; return Page.Installed; }
             Version theirs;
-            if (Version.TryParse(Msi.InstalledVersion(found), out theirs) && theirs > mine)
-                return Stop("A newer version of Netwatch Agent is already installed.");
-            update = true;
+            installed.Add(found);
+            version = Msi.InstalledVersion(found);
+            if (string.Equals(found, code, StringComparison.OrdinalIgnoreCase)) product = found;
+            else if (Version.TryParse(version, out theirs) && theirs > mine) newer = true;
         }
-        foreach (string older in OlderAgents) if (Msi.Related(older).Count > 0) update = true;
+        foreach (string older in OlderAgents) foreach (string found in Msi.Related(older))
+        {
+            installed.Add(found);
+            version = Msi.InstalledVersion(found);
+            keepsSettings = false;
+        }
+        update = installed.Count > 0;
+        if (update) return Page.Installed;
         if (!Msi.WindowsIsNewEnough()) return Stop("Netwatch Agent needs Windows 10, Windows Server 2016 or later.");
-        if (!update && Msi.ServiceExists(Service))
+        if (Msi.ServiceExists(Service))
             return Stop("A Netwatch Agent that was installed another way is on this computer. Remove it first, then run this setup again.");
         return Page.Welcome;
     }
@@ -156,12 +167,14 @@ sealed partial class SetupWindow : Form
         if (to == Page.Failed && Result != 1618 && logged && File.Exists(log)) wanted.Add(openLog);
         next.Text = to == Page.Ready ? (update ? "&Update" : "&Install") : to == Page.Done || to == Page.Failed ? "&Finish" : "&Next";
         cancel.Enabled = true;
+        repair.Text = product == null ? "&Update" : "&Repair";
+        if (newer) wanted.Remove(repair);
         SuspendLayout();
         foreach (Control c in Controls) c.Visible = wanted.Contains(c);
         ResumeLayout();
         AccessibleDescription = Heading() + " " + Body();
         Invalidate();
-        Control first = to == Page.Folder ? folder : to == Page.Settings ? server : to == Page.Licence ? accept : to == Page.Installed ? repair : wanted.Contains(next) ? (Control)next : cancel;
+        Control first = to == Page.Folder ? folder : to == Page.Settings ? server : to == Page.Licence ? accept : to == Page.Installed ? (newer ? remove : repair) : wanted.Contains(next) ? (Control)next : cancel;
         ActiveControl = first;
     }
 
@@ -183,7 +196,7 @@ sealed partial class SetupWindow : Form
 
     void Back()
     {
-        if (page == Page.Licence) Show(Page.Welcome);
+        if (page == Page.Licence) Show(update ? Page.Installed : Page.Welcome);
         else if (page == Page.Folder) Show(Page.Licence);
         else if (page == Page.Settings) Show(Page.Folder);
         else if (page == Page.Ready) Show(update ? Page.Licence : Page.Settings);
@@ -251,7 +264,7 @@ sealed partial class SetupWindow : Form
             int result;
             try
             {
-                result = job == Job.Repair ? Msi.Repair(product, log, Listen) : job == Job.Remove ? Msi.Remove(product, log, Listen)
+                result = job == Job.Repair ? Msi.Repair(product, log, Listen) : job == Job.Remove ? RemoveAll()
                                                                               : Msi.Install(msi, properties, log, Listen);
             }
             catch (Exception e) { lastError = e.Message; result = 1603; }
@@ -260,6 +273,18 @@ sealed partial class SetupWindow : Form
         worker.IsBackground = true;
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
+    }
+
+    int RemoveAll()
+    {
+        int worst = 0;
+        foreach (string one in installed)
+        {
+            int result = Msi.Remove(one, log, Listen);
+            if (result == 3010 || result == 1641) worst = result;                 // done, after a restart
+            else if (result != 0 && result != 1605) return result;                // 1605: it is gone already
+        }
+        return worst;
     }
 
     void Finished(int result)
@@ -381,9 +406,9 @@ sealed partial class SetupWindow : Form
             case Page.Folder: return "Destination Folder";
             case Page.Settings: return "Netwatch settings";
             case Page.Ready: return update ? "Ready to update Netwatch Agent" : "Ready to install Netwatch Agent";
-            case Page.Installed: return "Repair or remove Netwatch Agent";
-            case Page.Working: return job == Job.Remove ? "Removing Netwatch Agent" : job == Job.Repair ? "Repairing Netwatch Agent" : update ? "Updating Netwatch Agent" : "Installing Netwatch Agent";
-            case Page.Done: return job == Job.Remove ? "Netwatch Agent was removed" : "Completed the Netwatch Agent Setup Wizard";
+            case Page.Installed: return "Netwatch Agent is already installed";
+            case Page.Working: return job == Job.Remove ? "Uninstalling Netwatch Agent" : job == Job.Repair ? "Repairing Netwatch Agent" : update ? "Updating Netwatch Agent" : "Installing Netwatch Agent";
+            case Page.Done: return job == Job.Remove ? "Netwatch Agent was uninstalled" : "Completed the Netwatch Agent Setup Wizard";
             default: return "Netwatch Agent Setup could not finish";
         }
     }
@@ -393,18 +418,18 @@ sealed partial class SetupWindow : Form
         switch (page)
         {
             case Page.Welcome:
-                return update ? "The Setup Wizard will update the Netwatch Agent on your computer. Its settings are kept.\n\nClick Next to continue or Cancel to exit the Setup Wizard."
-                              : "The Setup Wizard will install Netwatch Agent on your computer.\n\nClick Next to continue or Cancel to exit the Setup Wizard.";
+                return "The Setup Wizard will install Netwatch Agent on your computer.\n\nClick Next to continue or Cancel to exit the Setup Wizard.";
             case Page.Licence: return "Please read the following license agreement carefully.";
             case Page.Folder: return "Click Next to install to the default folder or click Change to choose another.";
             case Page.Settings: return "Tell the agent which Netwatch server it reports to.";
             case Page.Ready:
                 return update ? "Click Update to begin. The agent keeps the settings it has now.\n\nWindows may ask for permission to make changes."
                               : "Click Install to begin the installation. Click Back to review or change any of your settings.\n\nWindows may ask for permission to make changes.";
-            case Page.Installed: return "This version of Netwatch Agent is already installed on this computer.";
+            case Page.Installed: return (version.Length > 0 ? "Version " + version + " is on this computer. " : "") + "What do you want to do?";
             case Page.Working: return "Please wait. This takes a minute or two.";
             case Page.Done:
-                if (job == Job.Remove) return "Your settings file was kept.\n\nClick the Finish button to exit the Setup Wizard.";
+                if (job == Job.Remove) return (Msi.ServiceExists(Service) ? "Restart the computer to finish removing the service.\n\n" : "The agent and its Windows service are gone from this computer.\n\n")
+                                                + (keepsSettings ? "The settings file was kept.\n\n" : "") + "Click the Finish button to exit the Setup Wizard.";
                 return (Msi.ServiceRuns(Service) ? "The Netwatch Agent service is running.\n\n" : "")
                      + (Result != 0 ? "Restart the computer to complete the setup.\n\n" : "") + "Click the Finish button to exit the Setup Wizard.";
             default: return problem + (undone ? "\n\nThe changes were undone." : "");
@@ -451,8 +476,10 @@ sealed partial class SetupWindow : Form
                 Write(g, "Encryption (PSK / certificates) can be configured after install in netwatch_agent2.conf, or via msiexec properties for unattended installs.", Font, Soft, 24, 316, 560, 36);
                 break;
             case Page.Installed:
-                Write(g, "Puts back missing or damaged files. The settings are kept.", Font, Color.White, 160, 141, 450, 20);
-                Write(g, "Removes the agent from this computer. The settings file is kept.", Font, Color.White, 160, 211, 450, 20);
+                Write(g, newer ? "This setup has an older version, so it can't update this agent."
+                       : product == null ? "Replaces the agent with version " + new Version(Setup.Version).ToString(3) + ". The settings are kept."
+                                         : "Puts back missing or damaged files. The settings are kept.", Font, Color.White, newer ? 24 : 160, 142, 450, 20);
+                Write(g, "Removes the agent and its Windows service." + (keepsSettings ? " The settings file is kept." : ""), Font, Color.White, 160, 212, 450, 20);
                 break;
             case Page.Working:
                 Write(g, step + "...", Font, Color.White, 24, 130, 592, 20);
