@@ -74,5 +74,16 @@ foreach ($page in $pages) {
     }
     Sql 'UPDATE `Dialog` SET `Control_First` = ? WHERE `Dialog` = ?' @($picture, $page)
 }
+
+# Once the setup window has been shown, the rest of the screens part has nothing left to do.
+$steps = @(Sql 'SELECT `Action`, `Condition`, `Sequence` FROM `InstallUISequence`' @() 3)
+$window = [int]($steps | Where-Object { $_[0] -eq 'SetupWindow' })[2]
+if (-not $window) { throw 'The setup window is missing from the MSI.' }
+foreach ($s in $steps) {
+    if ([int]$s[2] -gt $window -or [int]$s[2] -eq -1) {
+        $condition = if ($s[1]) { "NOT NWWINDOW AND ($($s[1]))" } else { 'NOT NWWINDOW' }
+        Sql 'UPDATE `InstallUISequence` SET `Condition` = ? WHERE `Action` = ?' @($condition, $s[0])
+    }
+}
 Save
 Write-Host "   $($pages.Count) pages"

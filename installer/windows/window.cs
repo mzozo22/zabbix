@@ -1,5 +1,5 @@
 // The setup window: one window for all pages, so that nothing flickers between them.
-// It asks the questions; Windows Installer does the work, with the MSI inside this program.
+// The setup .exe and the MSI both use it. It asks the questions; Windows Installer does the work.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -65,7 +65,8 @@ sealed partial class SetupWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(U(640), U(467));
         DoubleBuffered = true;
-        try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch (Exception) { }
+        using (Stream s = Resource("icon")) if (s != null) Icon = new Icon(s);
+        Shown += delegate { Activate(); };
         welcomePicture = Fit("welcome");
         pagePicture = Fit("page");
 

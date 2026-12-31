@@ -18,6 +18,16 @@ static partial class Setup
     [STAThread]
     static int Main()
     {
+        // Started by the MSI, which this program is a part of then: only show the window. The answer is
+        // always 0, because the window has already told the user how it went.
+        string[] words = Environment.GetCommandLineArgs();
+        if (words.Length == 3 && words[1] == "/window")
+        {
+            try { ShowWindow(words[2]); }
+            catch (Exception e) { Complain(e); }
+            return 0;
+        }
+
         string dir = Path.Combine(Path.GetTempPath(), "NetwatchAgent-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -32,15 +42,7 @@ static partial class Setup
             {
                 string arguments = Arguments(Environment.CommandLine);
                 if (arguments.Length == 0 && Environment.UserInteractive)
-                {
-                    Application.EnableVisualStyles();
-                    Application.SetCompatibleTextRenderingDefault(false);
-                    using (SetupWindow window = new SetupWindow(msi))
-                    {
-                        Application.Run(window);
-                        return window.Result;
-                    }
-                }
+                    return ShowWindow(msi);
                 ProcessStartInfo start = new ProcessStartInfo(
                     Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
                     "/i \"" + msi + "\" " + arguments);
@@ -54,15 +56,29 @@ static partial class Setup
         }
         catch (Exception e)
         {
-            if (Environment.UserInteractive && Environment.GetCommandLineArgs().Length < 2)
-                MessageBox.Show("The setup could not start.\n\n" + e.Message, "Netwatch Agent Setup",
-                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (Environment.UserInteractive && words.Length < 2) Complain(e);
             return 1603;
         }
         finally
         {
             try { Directory.Delete(dir, true); } catch (Exception) { }
         }
+    }
+
+    static int ShowWindow(string msi)
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using (SetupWindow window = new SetupWindow(msi))
+        {
+            Application.Run(window);
+            return window.Result;
+        }
+    }
+
+    static void Complain(Exception e)
+    {
+        MessageBox.Show("The setup could not start.\n\n" + e.Message, "Netwatch Agent Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     // Everything after the program's own name, with the quotes as they were typed.

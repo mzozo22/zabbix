@@ -28,10 +28,11 @@ if (-not (Test-Path "$WixDir\candle.exe")) {
     Expand-Archive $zip $WixDir -Force
 }
 
-Write-Host '3. Preparing the licence screen'
+Write-Host '3. Preparing the licence screen and the setup window'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $text = [IO.File]::ReadAllText("$here\AGPL-3.0.txt") -replace '\\', '\\' -replace '([{}])', '\$1' -replace '\r?\n', "\par`r`n"
 [IO.File]::WriteAllText("$OutDir\license.rtf", "{\rtf1\ansi\deff0{\fonttbl{\f0 Consolas;}}\f0\fs14`r`n$text}", [Text.Encoding]::ASCII)
+& "$here\build-exe.ps1" -Version $Version -OutDir $OutDir -WindowOnly
 
 Write-Host '4. Compiling the installer description (candle)'
 & "$WixDir\candle.exe" -nologo -arch x64 -ext WixUIExtension -ext WixUtilExtension -ext WixFirewallExtension `
@@ -46,7 +47,7 @@ $msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
     -out $msi "$OutDir\Netwatch_Agent.wixobj"
 if ($LASTEXITCODE) { throw 'light failed, see the messages above' }
 
-Write-Host '6. Giving all pages the blue background'
+Write-Host '6. Preparing the pages'
 # In a process of its own, so that the MSI is closed again before the next step.
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\style-msi.ps1" -Msi $msi -WixDir $WixDir
 if ($LASTEXITCODE) { throw 'The pages could not be changed, see the messages above' }
@@ -54,6 +55,7 @@ if ($LASTEXITCODE) { throw 'The pages could not be changed, see the messages abo
 Write-Host '7. Making the setup .exe with the Netwatch logo'
 & "$here\build-exe.ps1" -Version $Version -OutDir $OutDir
 $exe = [IO.Path]::ChangeExtension($msi, 'exe')
+Remove-Item "$OutDir\setup-window.exe", "$OutDir\license.rtf", "$OutDir\Netwatch_Agent.wixobj"   # only needed for building
 
 Write-Host ''
 Write-Host "Done: $msi"

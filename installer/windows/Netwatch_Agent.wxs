@@ -238,7 +238,19 @@
       <Custom Action="WriteSettings" After="WriteSettingsImport">NOT Installed</Custom>
     </InstallExecuteSequence>
 
-    <!-- ===== Screens. style-msi.ps1 puts the blue pictures behind all of them after the MSI is built. ===== -->
+    <!-- ===== Screens =====
+         Opened normally, the MSI starts the same setup window as the setup .exe. That is a program of its
+         own, which installs this MSI silently with the answers, so nothing is left to do here afterwards.
+         style-msi.ps1 makes the later steps of this sequence depend on "NOT NWWINDOW" for that reason.
+         Windows' own pages below remain for a command line that already has settings in it. -->
+    <Binary Id="SetupWindow" SourceFile="$(var.OutDir)\setup-window.exe" />
+    <SetProperty Id="NWWINDOW" Value="1" Before="SetupWindow" Sequence="ui">UILevel = 5 AND NOT REMOVE AND NOT REINSTALL AND NOT RESUME AND NOT PATCH AND NOT (SERVER OR SERVERACTIVE OR HOSTNAME OR HOSTMETADATA OR LISTENPORT OR INSTALLFOLDER OR TLSCONNECT OR TLSACCEPT) AND ENABLE_FIREWALL = 1</SetProperty>
+    <CustomAction Id="SetupWindow" BinaryKey="SetupWindow" ExeCommand="/window &quot;[OriginalDatabase]&quot;" Execute="immediate" Return="check" />
+    <InstallUISequence>
+      <Custom Action="SetupWindow" Before="FindRelatedProducts">NWWINDOW</Custom>
+    </InstallUISequence>
+
+    <!-- style-msi.ps1 puts the blue pictures behind Windows' own pages after the MSI is built. -->
     <WixVariable Id="WixUILicenseRtf" Value="$(var.OutDir)\license.rtf" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerDir)\background.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerDir)\welcome.bmp" />
