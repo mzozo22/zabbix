@@ -46,7 +46,12 @@ $msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
     -out $msi "$OutDir\Netwatch_Agent.wixobj"
 if ($LASTEXITCODE) { throw 'light failed, see the messages above' }
 
+Write-Host '6. Making the setup .exe with the Netwatch logo'
+& "$here\build-exe.ps1" -Version $Version -OutDir $OutDir
+$exe = [IO.Path]::ChangeExtension($msi, 'exe')
+
 Write-Host ''
 Write-Host "Done: $msi"
-Get-Item $msi | Select-Object Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}, LastWriteTime | Format-List
-Get-FileHash $msi -Algorithm SHA256 | Select-Object Hash | Format-List
+Write-Host "      $exe"
+Get-Item $msi, $exe | Select-Object Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}, LastWriteTime | Format-List
+Get-FileHash $msi, $exe -Algorithm SHA256 | Select-Object @{n='Name'; e={Split-Path $_.Path -Leaf}}, Hash | Format-List
