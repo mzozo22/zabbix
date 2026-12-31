@@ -70,14 +70,12 @@ sealed partial class SetupWindow : Form
         pagePicture = Fit("page");
 
         licence = Box(24, 84, 592, 258, "Licence");
-        licence.Multiline = true; licence.ReadOnly = true; licence.WordWrap = false; licence.ScrollBars = ScrollBars.Vertical;
-        licence.Font = new Font("Consolas", 8.5f);
-        using (StreamReader r = new StreamReader(Resource("licence"))) licence.Text = r.ReadToEnd().Replace("\r", "").Replace("\n", "\r\n");
+        licence.Multiline = true; licence.ReadOnly = true; licence.WordWrap = true; licence.ScrollBars = ScrollBars.Vertical;
+        using (StreamReader r = new StreamReader(Resource("licence"))) licence.Text = Flow(r.ReadToEnd());
         licence.HandleCreated += delegate { try { SetWindowTheme(licence.Handle, "DarkMode_Explorer", null); } catch (Exception) { } };
-        accept = new CheckBox();
+        accept = new Tick();
         accept.Text = "I &accept the terms in the License Agreement";
         accept.FlatStyle = FlatStyle.Flat;
-        accept.FlatAppearance.BorderColor = Glow;
         accept.BackColor = Color.Transparent;
         accept.FlatAppearance.CheckedBackColor = accept.FlatAppearance.MouseOverBackColor = accept.FlatAppearance.MouseDownBackColor = Color.Transparent;
         accept.SetBounds(U(24), U(350), U(330), U(24));
@@ -425,11 +423,11 @@ sealed partial class SetupWindow : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         if (page == Page.Welcome || page == Page.Done)
         {
-            Write(g, Heading(), title, Color.White, 234, 46, 390, 70);
+            Write(g, Heading(), title, Color.White, 236, 46, 380, 70);
             Write(g, Body(), Font, Color.White, 236, 128, 380, 170);
             return;
         }
-        Write(g, Heading(), heading, Color.White, 22, 16, 440, 26);
+        Write(g, Heading(), heading, Color.White, 24, 16, 440, 26);
         if (page == Page.Failed || page == Page.Ready) Write(g, Body(), Font, Color.White, 24, 86, 580, page == Page.Failed ? 200 : 90);
         else Write(g, Body(), Font, Soft, 24, 46, 440, 20);
         switch (page)
@@ -461,7 +459,7 @@ sealed partial class SetupWindow : Form
                 if (shown > 0.015) Fill(g, Glow, Glow, 24, 158, (float)(592 * shown), 14);
                 break;
         }
-        if (hint.Length > 0) Write(g, hint, Font, Warn, 24, page == Page.Folder ? 168 : page == Page.Settings ? 356 : page == Page.Licence ? 380 : page == Page.Ready ? 190 : 270, 560, 20);
+        if (hint.Length > 0) Write(g, hint, Font, Warn, page == Page.Licence ? 330 : 24, page == Page.Folder ? 168 : page == Page.Settings ? 356 : page == Page.Licence ? 354 : page == Page.Ready ? 190 : 270, page == Page.Licence ? 210 : 560, 20);
     }
 
     void Write(Graphics g, string text, Font font, Color color, int x, int y, int w, int h)
@@ -509,6 +507,40 @@ sealed partial class SetupWindow : Form
             g.DrawImage(picture, new Rectangle(Point.Empty, ready.Size), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, edges);
         }
         return ready;
+    }
+
+    // The licence is written for a fixed width, with centred titles. This starts every line at the
+    // left and lets the paragraphs fill the box. The words stay exactly as they are.
+    static string Flow(string text)
+    {
+        System.Text.StringBuilder flow = new System.Text.StringBuilder();
+        string before = "";
+        foreach (string raw in text.Replace("\r", "").Split('\n'))
+        {
+            string line = raw.Trim();
+            bool goesOn = line.Length > 0 && before.Length > 50 && !before.EndsWith(">");
+            if (flow.Length > 0) flow.Append(goesOn ? " " : "\r\n");
+            flow.Append(line);
+            before = line;
+        }
+        return flow.ToString().Trim();
+    }
+
+    // A check box with a clear white tick on blue. The standard one draws white on white here.
+    sealed class Tick : CheckBox
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            float u = g.DpiX / 96f, size = 13 * u, top = (float)Math.Floor((Height - size) / 2);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush fill = new SolidBrush(Checked ? Color.FromArgb(0, 104, 196) : Navy)) g.FillRectangle(fill, 0, top, size, size);
+            using (Pen edge = new Pen(Checked || Focused ? Glow : Edge, u)) g.DrawRectangle(edge, u / 2, top + u / 2, size - u, size - u);
+            if (!Checked) return;
+            using (Pen tick = new Pen(Color.White, 2 * u))
+                g.DrawLines(tick, new[] { new PointF(3 * u, top + 6.6f * u), new PointF(5.5f * u, top + 9.2f * u), new PointF(10 * u, top + 3.8f * u) });
+        }
     }
 
     TextBox Box(int x, int y, int w, int h, string name)
