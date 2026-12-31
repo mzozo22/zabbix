@@ -16,7 +16,8 @@ function Undo { if ($before) { [IO.File]::WriteAllBytes($conf, $before) } elseif
 try {
     if (-not $Choices) {
         $r = Get-ItemProperty -LiteralPath $Key
-        $Choices = @{ Server = $r.Server; ServerActive = $r.ServerActive; Hostname = $r.Hostname; HostMetadata = $r.HostMetadata }
+        $Choices = @{}
+        foreach ($p in $r.PSObject.Properties) { $Choices[$p.Name] = $p.Value }
     }
     # Remove line breaks, so one value can never become two settings.
     $server = ("$($Choices.Server)"       -replace '[\x00-\x1f]', '').Trim()
@@ -136,17 +137,22 @@ try {
     # 10.0.0.0/8, which are not valid there.
     $was = @{}
     foreach ($l in $lines) { if ($l -match '^\s*(Server|ServerActive)\s*=\s*(.*?)\s*$') { $was[$Matches[1]] = $Matches[2] } }
-    if (-not $active -and $server -and $was['ServerActive'] -and ($was['ServerActive'] -in '127.0.0.1', $was['Server'])) {
+    if (-not $Choices.FromScreen -and -not $active -and $server -and $was['ServerActive'] -and ($was['ServerActive'] -in '127.0.0.1', $was['Server'])) {
         $active = (($server -split ',').Trim() | Where-Object { $_ -and $_ -notmatch '/' }) -join ','
     }
     if ($server) { Set-Setting 'Server' $server }
-    if ($active) { Set-Setting 'ServerActive' $active }
+    # The settings screen says that an empty address switches active checks off.
+    if ($active -or $Choices.FromScreen) { Set-Setting 'ServerActive' $active }
     if ($meta) { Set-Setting 'HostMetadata' $meta }
+    foreach ($k in 'ListenPort', 'TLSConnect', 'TLSAccept', 'TLSPSKIdentity', 'TLSPSKFile', 'TLSCAFile', 'TLSCertFile', 'TLSKeyFile') {
+        $v = ("$($Choices.$k)" -replace '[\x00-\x1f]', '').Trim()
+        if ($v) { Set-Setting $k $v }
+    }
 
     if ($name) { Set-Setting 'Hostname' $name }
     else {
         # Without a Hostname line the agent uses the computer's own name.
-        $i = $lines.IndexOf('Hostname=Windows host')
+        $i = $lines.FindIndex([Predicate[string]]{ param($l) $l -eq 'Hostname=Windows host' -or ($Choices.FromScreen -and $l -match '^\s*Hostname\s*=') })
         if ($i -ge 0) { $lines[$i] = '# Hostname=Windows host' }
     }
 

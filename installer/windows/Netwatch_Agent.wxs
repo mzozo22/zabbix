@@ -42,6 +42,17 @@
     <Property Id="SERVERACTIVE" Secure="yes" />
     <Property Id="HOSTNAME" Secure="yes" />
     <Property Id="HOSTMETADATA" Secure="yes" />
+    <Property Id="LISTENPORT" Secure="yes" />
+    <!-- Encryption: file names and choices only. The key itself belongs in the file. -->
+    <Property Id="TLSCONNECT" Secure="yes" />
+    <Property Id="TLSACCEPT" Secure="yes" />
+    <Property Id="TLSPSKIDENTITY" Secure="yes" />
+    <Property Id="TLSPSKFILE" Secure="yes" />
+    <Property Id="TLSCAFILE" Secure="yes" />
+    <Property Id="TLSCERTFILE" Secure="yes" />
+    <Property Id="TLSKEYFILE" Secure="yes" />
+    <!-- Set by the settings screen: empty fields there mean "none", not "keep". -->
+    <Property Id="NWPAGE" Secure="yes" />
     <Property Id="ENABLE_FIREWALL" Value="1" Secure="yes" />
 
     <!-- If the firewall option was switched off last time, an upgrade keeps it off. -->
@@ -50,6 +61,20 @@
                       Name="FirewallRule" Type="raw" Win64="yes" />
     </Property>
     <SetProperty Id="ENABLE_FIREWALL" Value="0" After="AppSearch" Sequence="first">WIX_UPGRADE_DETECTED AND NOT OLDFIREWALLRULE</SetProperty>
+
+    <!-- The port to open in the firewall: the one given now, or else the one from last time. -->
+    <Property Id="FIREWALLPORT" Secure="yes">
+      <RegistrySearch Id="FindFirewallPort" Root="HKLM" Key="SOFTWARE\Netwatch\Agent"
+                      Name="FirewallPort" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="FIREWALLPORT" Action="FirewallPortGiven" Value="[LISTENPORT]" After="CostFinalize" Sequence="execute">LISTENPORT</SetProperty>
+    <SetProperty Id="FIREWALLPORT" Action="FirewallPortDefault" Value="10050" After="FirewallPortGiven" Sequence="execute">NOT FIREWALLPORT</SetProperty>
+
+    <!-- What the settings screen shows at first. Only on a new computer, and never in a silent install. -->
+    <SetProperty Id="SERVER" Value="127.0.0.1" After="FindRelatedProducts" Sequence="ui">NOT SERVER AND NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</SetProperty>
+    <SetProperty Id="SERVERACTIVE" Value="127.0.0.1" After="FindRelatedProducts" Sequence="ui">NOT SERVERACTIVE AND NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</SetProperty>
+    <SetProperty Id="HOSTNAME" Value="[ComputerName]" After="FindRelatedProducts" Sequence="ui">NOT HOSTNAME AND NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</SetProperty>
+    <SetProperty Id="LISTENPORT" Value="10050" After="FindRelatedProducts" Sequence="ui">NOT LISTENPORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT OLDAGENT742 AND NOT OLDAGENT7414</SetProperty>
 
     <!-- Remember a custom install folder, so an upgrade goes to the same place. -->
     <Property Id="INSTALLFOLDER" Secure="yes">
@@ -119,7 +144,7 @@
         <Condition>ENABLE_FIREWALL = "1"</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Netwatch\Agent" Name="FirewallRule" Type="integer" Value="1" KeyPath="yes" />
         <fw:FirewallException xmlns:fw="http://schemas.microsoft.com/wix/FirewallExtension"
-            Id="AgentPort" Name="Netwatch Agent" Port="10050" Protocol="tcp" Scope="any" IgnoreFailure="yes" />
+            Id="AgentPort" Name="Netwatch Agent" Port="[FIREWALLPORT]" Protocol="tcp" Scope="any" IgnoreFailure="yes" />
       </Component>
     </ComponentGroup>
 
@@ -152,6 +177,16 @@
           <RegistryValue Name="ServerActive" Type="string" Value="[SERVERACTIVE]" />
           <RegistryValue Name="Hostname" Type="string" Value="[HOSTNAME]" />
           <RegistryValue Name="HostMetadata" Type="string" Value="[HOSTMETADATA]" />
+          <RegistryValue Name="ListenPort" Type="string" Value="[LISTENPORT]" />
+          <RegistryValue Name="FirewallPort" Type="string" Value="[FIREWALLPORT]" />
+          <RegistryValue Name="FromScreen" Type="string" Value="[NWPAGE]" />
+          <RegistryValue Name="TLSConnect" Type="string" Value="[TLSCONNECT]" />
+          <RegistryValue Name="TLSAccept" Type="string" Value="[TLSACCEPT]" />
+          <RegistryValue Name="TLSPSKIdentity" Type="string" Value="[TLSPSKIDENTITY]" />
+          <RegistryValue Name="TLSPSKFile" Type="string" Value="[TLSPSKFILE]" />
+          <RegistryValue Name="TLSCAFile" Type="string" Value="[TLSCAFILE]" />
+          <RegistryValue Name="TLSCertFile" Type="string" Value="[TLSCERTFILE]" />
+          <RegistryValue Name="TLSKeyFile" Type="string" Value="[TLSKEYFILE]" />
         </RegistryKey>
       </Component>
     </ComponentGroup>
@@ -217,16 +252,21 @@
       <UIRef Id="WixUI_InstallDir" />
 
       <Dialog Id="NwSettingsDlg" Width="370" Height="270" Title="[ProductName] Setup">
-        <Control Id="ServerLabel" Type="Text" X="20" Y="54" Width="330" Height="12" NoPrefix="yes" Text="Netwatch server address (name or IP, separate several with commas):" />
-        <Control Id="ServerEdit" Type="Edit" X="20" Y="67" Width="320" Height="17" Property="SERVER" Text="{255}" />
-        <Control Id="ActiveLabel" Type="Text" X="20" Y="92" Width="330" Height="12" NoPrefix="yes" Text="Server for active checks (leave empty to use the address above):" />
-        <Control Id="ActiveEdit" Type="Edit" X="20" Y="105" Width="320" Height="17" Property="SERVERACTIVE" Text="{255}" />
-        <Control Id="HostLabel" Type="Text" X="20" Y="130" Width="330" Height="12" NoPrefix="yes" Text="Host name, as set on the server (leave empty to use this computer's name):" />
-        <Control Id="HostEdit" Type="Edit" X="20" Y="143" Width="320" Height="17" Property="HOSTNAME" Text="{255}" />
-        <Control Id="Firewall" Type="CheckBox" X="20" Y="172" Width="330" Height="17" Property="ENABLE_FIREWALL" CheckBoxValue="1" Text="Allow the server to connect through Windows Firewall (TCP port 10050)" />
+        <Control Id="ServerLabel" Type="Text" X="20" Y="51" Width="330" Height="12" NoPrefix="yes" Text="Server addresses allowed to poll this agent (passive checks):" />
+        <Control Id="ServerEdit" Type="Edit" X="20" Y="63" Width="320" Height="16" Property="SERVER" Text="{255}" />
+        <Control Id="ActiveLabel" Type="Text" X="20" Y="85" Width="330" Height="12" NoPrefix="yes" Text="Server address for active checks (host or host:port, blank to disable):" />
+        <Control Id="ActiveEdit" Type="Edit" X="20" Y="97" Width="320" Height="16" Property="SERVERACTIVE" Text="{255}" />
+        <Control Id="HostLabel" Type="Text" X="20" Y="119" Width="330" Height="12" NoPrefix="yes" Text="Host name this agent reports (must match the server configuration):" />
+        <Control Id="HostEdit" Type="Edit" X="20" Y="131" Width="320" Height="16" Property="HOSTNAME" Text="{255}" />
+        <Control Id="PortLabel" Type="Text" X="20" Y="153" Width="60" Height="12" NoPrefix="yes" Text="Listen port:" />
+        <Control Id="PortEdit" Type="Edit" X="20" Y="165" Width="60" Height="16" Property="LISTENPORT" Text="{5}" />
+        <Control Id="Firewall" Type="CheckBox" X="100" Y="165" Width="240" Height="17" Property="ENABLE_FIREWALL" CheckBoxValue="1" Text="Open this port in Windows Firewall" />
+        <Control Id="TlsNote" Type="Text" X="20" Y="193" Width="330" Height="28" NoPrefix="yes" Text="Encryption (PSK / certificates) can be configured after install in netwatch_agent2.conf, or via msiexec properties for unattended installs." />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Event="SpawnDialog" Value="NwNeedServerDlg" Order="1">NOT SERVER</Publish>
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2">SERVER</Publish>
+          <Publish Property="NWPAGE" Value="1" Order="1">1</Publish>
+          <Publish Event="SpawnDialog" Value="NwNeedServerDlg" Order="2">NOT SERVER</Publish>
+          <Publish Event="SpawnDialog" Value="NwPortDlg" Order="3">SERVER AND NOT (LISTENPORT &gt;= 1024 AND LISTENPORT &lt;= 32767)</Publish>
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="4">SERVER AND LISTENPORT &gt;= 1024 AND LISTENPORT &lt;= 32767</Publish>
         </Control>
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
@@ -245,7 +285,14 @@
         <Control Id="OK" Type="PushButton" X="102" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
-        <Control Id="Text" Type="Text" X="20" Y="18" Width="220" Height="30" NoPrefix="yes" Text="Please enter the address of your Netwatch server." />
+        <Control Id="Text" Type="Text" X="20" Y="18" Width="220" Height="30" NoPrefix="yes" Text="Please enter at least one server address that may poll this agent." />
+      </Dialog>
+
+      <Dialog Id="NwPortDlg" Width="260" Height="85" Title="[ProductName] Setup">
+        <Control Id="OK" Type="PushButton" X="102" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Text" Type="Text" X="20" Y="18" Width="220" Height="30" NoPrefix="yes" Text="The listen port must be a number from 1024 to 32767. The usual port is 10050." />
       </Dialog>
 
       <!-- Order 5 and up: these come after the stock buttons' own steps, and the last one wins. -->
