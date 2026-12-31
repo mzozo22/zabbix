@@ -53,6 +53,7 @@
     <Property Id="TLSKEYFILE" Secure="yes" />
     <!-- Set by the settings screen: empty fields there mean "none", not "keep". -->
     <Property Id="NWPAGE" Secure="yes" />
+    <!-- The listen port is opened in Windows Firewall, unless the command line says ENABLE_FIREWALL=0. -->
     <Property Id="ENABLE_FIREWALL" Value="1" Secure="yes" />
 
     <!-- If the firewall option was switched off last time, an upgrade keeps it off. -->
@@ -262,9 +263,7 @@
         <Control Id="HostEdit" Type="Edit" X="20" Y="131" Width="320" Height="16" Property="HOSTNAME" Text="{255}" />
         <Control Id="PortLabel" Type="Text" X="20" Y="153" Width="60" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Listen port:" />
         <Control Id="PortEdit" Type="Edit" X="20" Y="165" Width="60" Height="16" Property="LISTENPORT" Text="{5}" />
-        <!-- A check box can't have a see-through label. It is only as wide as its box, and the label next to it is a control of its own. -->
-        <Control Id="Firewall" Type="CheckBox" X="100" Y="168" Width="10" Height="10" Property="ENABLE_FIREWALL" CheckBoxValue="1" Text="Open this port in Windows Firewall" />
-        <Control Id="FirewallLabel" Type="Text" X="115" Y="168" Width="230" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Open this port in Windows Firewall" />
+        <Control Id="PortDefault" Type="Text" X="90" Y="168" Width="230" Height="12" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Default port: 10050" />
         <Control Id="TlsNote" Type="Text" X="20" Y="193" Width="330" Height="28" Transparent="yes" NoPrefix="yes" Text="{\NwWhite}Encryption (PSK / certificates) can be configured after install in netwatch_agent2.conf, or via msiexec properties for unattended installs." />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
           <Publish Property="NWPAGE" Value="1" Order="1">1</Publish>

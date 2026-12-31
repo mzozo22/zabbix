@@ -47,7 +47,8 @@ Sql 'UPDATE `TextStyle` SET `Color` = ? WHERE `TextStyle` = ?' @(0xFFFFFF, 'WixU
 
 Sql 'UPDATE `Control` SET `Width` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(280, 'ProgressDlg', 'ActionText')    # as wide as the bar below it
 
-# The licence check box, with a label of its own next to it, as on the settings page.
+# The licence check box, only as wide as its box. A check box can't have a see-through
+# label, so the label is a text of its own next to it.
 $accept = $controls | Where-Object { $_[0] -eq 'LicenseAgreementDlg' -and $_[1] -eq 'LicenseAcceptedCheckBox' }
 if (-not $accept) { throw 'The licence page is not as expected.' }
 Sql 'UPDATE `Control` SET `Y` = ?, `Width` = ?, `Height` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(211, 10, 10, 'LicenseAgreementDlg', 'LicenseAcceptedCheckBox')
