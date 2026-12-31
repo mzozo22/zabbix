@@ -1,6 +1,6 @@
-// The setup .exe: carries the MSI inside, and starts Windows Installer with it.
-// It exists because Windows can't show a logo on an .msi file. It adds nothing to the computer
-// itself, and passes its command line on, for example:  setup.exe /qn SERVER=<address>
+// The setup .exe: carries the MSI inside. Started by itself it shows the setup window (window.cs).
+// With anything on its command line it starts Windows Installer and passes that on, for example:
+//   setup.exe /qn SERVER=<address>
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -30,9 +30,20 @@ static partial class Setup
             // Kept open while Windows Installer reads it, so that nothing can change the file.
             using (new FileStream(msi, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
+                string arguments = Arguments(Environment.CommandLine);
+                if (arguments.Length == 0 && Environment.UserInteractive)
+                {
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    using (SetupWindow window = new SetupWindow(msi))
+                    {
+                        Application.Run(window);
+                        return window.Result;
+                    }
+                }
                 ProcessStartInfo start = new ProcessStartInfo(
                     Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-                    "/i \"" + msi + "\" " + Arguments(Environment.CommandLine));
+                    "/i \"" + msi + "\" " + arguments);
                 start.UseShellExecute = false;
                 using (Process p = Process.Start(start))
                 {
