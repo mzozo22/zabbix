@@ -36,16 +36,16 @@ foreach ($c in $controls) {
         Sql 'UPDATE `Control` SET `X` = ?, `Y` = ?, `Width` = ?, `Height` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(0, 0, 370, 270, $page, $name)
     } elseif ($type -eq 'Line') {
         Sql 'DELETE FROM `Control` WHERE `Dialog_` = ? AND `Control` = ?' @($page, $name)
-    } elseif ($type -eq 'Text' -and -not ($page -eq 'ProgressDlg' -and $name -in 'ActionText', 'StatusLabel')) {
-        # Those two stay black on light grey: text that keeps changing would smear on a picture.
+    } elseif ($page -eq 'ProgressDlg' -and $name -in 'ActionText', 'StatusLabel') {
+        # Hidden: text that keeps changing needs a grey box behind it. The bar shows the progress.
+        Sql 'UPDATE `Control` SET `Attributes` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(([int]$attributes -band -bnot 1), $page, $name)
+    } elseif ($type -eq 'Text') {
         if ($text -notlike '{\*') { $text = '{\NwWhite}' + $text }
         Sql 'UPDATE `Control` SET `Attributes` = ?, `Text` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(([int]$attributes -bor 0x10000), $text, $page, $name)
     }
 }
 Sql 'UPDATE `TextStyle` SET `Color` = ? WHERE `TextStyle` = ?' @(0xFFFFFF, 'WixUI_Font_Title')
 Sql 'UPDATE `TextStyle` SET `Color` = ? WHERE `TextStyle` = ?' @(0xFFFFFF, 'WixUI_Font_Bigger')
-
-Sql 'UPDATE `Control` SET `Width` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(280, 'ProgressDlg', 'ActionText')    # as wide as the bar below it
 
 # The licence check box, only as wide as its box. A check box can't have a see-through
 # label, so the label is a text of its own next to it.
