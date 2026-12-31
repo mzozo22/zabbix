@@ -46,7 +46,12 @@ $msi = "$OutDir\Netwatch_agent-$Version-x64.msi"
     -out $msi "$OutDir\Netwatch_Agent.wixobj"
 if ($LASTEXITCODE) { throw 'light failed, see the messages above' }
 
-Write-Host '6. Making the setup .exe with the Netwatch logo'
+Write-Host '6. Giving all pages the blue background'
+# In a process of its own, so that the MSI is closed again before the next step.
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\style-msi.ps1" -Msi $msi -WixDir $WixDir
+if ($LASTEXITCODE) { throw 'The pages could not be changed, see the messages above' }
+
+Write-Host '7. Making the setup .exe with the Netwatch logo'
 & "$here\build-exe.ps1" -Version $Version -OutDir $OutDir
 $exe = [IO.Path]::ChangeExtension($msi, 'exe')
 
