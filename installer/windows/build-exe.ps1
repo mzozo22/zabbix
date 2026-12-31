@@ -23,7 +23,7 @@ if (-not (Test-Path $csc)) { throw "Not found: $csc" }
 $info = Join-Path $OutDir 'setup-version.cs'
 [IO.File]::WriteAllText($info, "static partial class Setup { public const string Version = `"$Version.0`"; const string MsiName = `"$name.msi`"; }")
 & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" "/win32icon:$here\netwatch.ico" "/win32manifest:$here\setup.manifest" `
-    $inside "/resource:$here\netwatch.ico,icon" "/resource:$here\window-welcome.jpg,welcome" "/resource:$here\window-page.jpg,page" "/resource:$here\AGPL-3.0.txt,licence" `
+    $inside "/resource:$here\window.ico,icon" "/resource:$here\window-welcome.jpg,welcome" "/resource:$here\window-page.jpg,page" "/resource:$here\AGPL-3.0.txt,licence" `
     /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll `
     "$here\setup.cs" "$here\window.cs" "$here\windows-installer.cs" $info
 $failed = $LASTEXITCODE

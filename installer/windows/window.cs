@@ -65,7 +65,7 @@ sealed partial class SetupWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(U(640), U(467));
         DoubleBuffered = true;
-        using (Stream s = Resource("icon")) if (s != null) Icon = new Icon(s);
+        try { using (Stream s = Resource("icon")) Icon = new Icon(s); } catch (Exception) { }   // only looks
         Shown += delegate { Activate(); };
         welcomePicture = Fit("welcome");
         pagePicture = Fit("page");
