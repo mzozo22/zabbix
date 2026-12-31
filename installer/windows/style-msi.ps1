@@ -54,5 +54,25 @@ if (-not $accept) { throw 'The licence page is not as expected.' }
 Sql 'UPDATE `Control` SET `Y` = ?, `Width` = ?, `Height` = ? WHERE `Dialog_` = ? AND `Control` = ?' @(211, 10, 10, 'LicenseAgreementDlg', 'LicenseAcceptedCheckBox')
 Sql 'INSERT INTO `Control` (`Dialog_`, `Control`, `Type`, `X`, `Y`, `Width`, `Height`, `Attributes`, `Text`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)' @(
     'LicenseAgreementDlg', 'LicenseAcceptedLabel', 'Text', 35, 211, 300, 12, 0x30003, ('{\NwWhite}' + $accept[4].Replace('&', '')))
+
+# Windows draws the controls in tab order, so the picture must come first. Otherwise it covers
+# the buttons and boxes that come before it, until the mouse moves over them.
+foreach ($page in $pages) {
+    $first = @(Sql 'SELECT `Control_First` FROM `Dialog` WHERE `Dialog` = ?' @($page) 1)[0][0]
+    $next = @{}
+    Sql 'SELECT `Control`, `Control_Next` FROM `Control` WHERE `Dialog_` = ?' @($page) 2 | ForEach-Object { $next[$_[0]] = $_[1] }
+    $picture = @($controls | Where-Object { $_[0] -eq $page -and $_[2] -eq 'Bitmap' })[0][1]
+    # The other controls keep their order.
+    $others = @()
+    for ($name = $first; $name -and $name -notin $others; $name = $next[$name]) {
+        if ($name -eq $picture) { $name = $next[$name]; if (-not $name -or $name -in $others) { break } }
+        $others += $name
+    }
+    $order = @($picture) + $others
+    for ($i = 0; $i -lt $order.Count; $i++) {
+        Sql 'UPDATE `Control` SET `Control_Next` = ? WHERE `Dialog_` = ? AND `Control` = ?' @($order[($i + 1) % $order.Count], $page, $order[$i])
+    }
+    Sql 'UPDATE `Dialog` SET `Control_First` = ? WHERE `Dialog` = ?' @($picture, $page)
+}
 Save
 Write-Host "   $($pages.Count) pages"
